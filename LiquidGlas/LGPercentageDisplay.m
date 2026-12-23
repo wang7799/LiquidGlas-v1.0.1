@@ -45,6 +45,10 @@
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+
+@interface UIApplication (LGLowPower)
+@property (nonatomic, readonly) BOOL isLowPowerModeEnabled;
+@end
 #import <AVFoundation/AVFoundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <objc/runtime.h>
