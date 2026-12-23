@@ -3,7 +3,7 @@
   "name": "LiquidGlas",
   "shortName": "LiquidGlas",
   "author": "LQTG",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "builds": "latest",
   "type": "tweak",
   "description": "Beautiful liquid glass effect for iOS Control Center with customizable appearance settings.",

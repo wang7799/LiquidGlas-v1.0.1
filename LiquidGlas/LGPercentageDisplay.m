@@ -940,6 +940,15 @@ static char LGFirstArgumentType(const char *encoding) {
         (void)token;
     }
 
+    // Stop the discovery timer when the app leaves the foreground: the
+    // Control Center is not reachable there, and the tick would burn CPU.
+    [center addObserverForName:UIApplicationDidEnterBackgroundNotification
+                          object:nil queue:mainQueue
+                       usingBlock:^(NSNotification *note) {
+            (void)note;
+            [weakSelf stopDiscoveryTimer];
+        }];
+
     // PreferenceLoader writes through cfprefsd. The Darwin notification tells
     // us that the snapshot is stale.
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
@@ -1417,8 +1426,16 @@ static char LGFirstArgumentType(const char *encoding) {
 // soon as the Control Center is gone. It walks the view tree only until a
 // slider has been registered; after that the swizzle does all the work.
 - (void)discoveryTick {
+    // Heat/battery guard: skip the tick entirely when the app is not in
+    // the foreground, or in Low Power Mode without an active Control Center.
+    UIApplication *app = [UIApplication sharedApplication];
+    if (app.applicationState != UIApplicationStateActive || app.isLowPowerModeEnabled) {
+        if (![self controlCenterWindow]) {
+            [self stopDiscoveryTimer];
+            return;
+        }
+    }
     [self installSliderHooksIfNeeded];
-
     UIWindow *window = [self controlCenterWindow];
     if (!window) {
         _discoveryMisses++;

@@ -44,7 +44,13 @@
         view.layer.masksToBounds = NO;
         
         // Add glass layer
+        // viewDidLoad can fire more than once for the same view; only add the glass layer once.
+        for (CALayer *layer in view.layer.sublayers) {
+            if ([layer.name isEqualToString:@"LGGlassRender"]) return;
+        }
+
         CAGradientLayer *glassGradient = [CAGradientLayer layer];
+        glassGradient.name = @"LGGlassRender";
         glassGradient.frame = view.bounds;
         glassGradient.startPoint = CGPointMake(0.0, 0.0);
         glassGradient.endPoint = CGPointMake(1.0, 1.0);
