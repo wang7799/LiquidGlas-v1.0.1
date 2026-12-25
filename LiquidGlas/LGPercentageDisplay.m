@@ -1,5 +1,5 @@
 //
-//  LGPercentageDisplay.m  (v1.1.1)
+//  LGPercentageDisplay.m  (v1.1.2)
 //  LiquidGlas - Control Center volume / brightness percentage + coloured icons
 //
 //  Shape (the full reasoning is in NOTES.md):
@@ -1403,7 +1403,6 @@ static char LGFirstArgumentType(const char *encoding) {
     UIWindow *fallback = nil;
     for (UIWindow *window in LGAllWindows()) {
         if (!window || window.hidden || window.alpha < 0.01) continue;
-        if (window.windowLevel != UIWindowLevelNormal) continue;
         const char *name = class_getName([window class]);
         if (name && (strcasestr(name, "ControlCenter") != NULL ||
                      strcasestr(name, "CCUI") != NULL)) {
@@ -1452,25 +1451,23 @@ static char LGFirstArgumentType(const char *encoding) {
 
 // The only timer in the module.
 //
-// It runs once per second while a Control Center window exists and stops as
+// It runs once every discovery interval while a Control Center window exists and stops as
 // soon as the Control Center is gone. It walks the view tree only until a
 // slider has been registered; after that the swizzle does all the work.
 - (void)discoveryTick {
-    // Heat/battery guard: skip the tick entirely when the app is not in
-    // the foreground. Serious or critical thermal state also disables discovery.
+    // Control Center can make SpringBoard inactive. Keep discovery alive while
+    // its window is visible, but stop polling when there is no Control Center.
     UIApplication *app = [UIApplication sharedApplication];
-    if (app.applicationState != UIApplicationStateActive) {
-        [self stopDiscoveryTimer];
-        return;
-    }
     NSProcessInfoThermalState thermalState = [NSProcessInfo processInfo].thermalState;
-    if (app.isLowPowerModeEnabled ||
-        thermalState >= NSProcessInfoThermalStateSerious) {
+    UIWindow *window = [self controlCenterWindow];
+    BOOL reducedWorkMode = app.applicationState != UIApplicationStateActive ||
+                           app.isLowPowerModeEnabled ||
+                           thermalState >= NSProcessInfoThermalStateSerious;
+    if (reducedWorkMode && !window) {
         [self stopDiscoveryTimer];
         return;
     }
     [self installSliderHooksIfNeeded];
-    UIWindow *window = [self controlCenterWindow];
     if (!window) {
         _discoveryMisses++;
         if (_discoveryMisses >= 2) [self stopDiscoveryTimer];
