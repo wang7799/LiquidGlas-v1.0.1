@@ -46,9 +46,6 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
-@interface UIApplication (LGLowPower)
-@property (nonatomic, readonly) BOOL isLowPowerModeEnabled;
-@end
 #import <AVFoundation/AVFoundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <objc/runtime.h>
@@ -981,8 +978,7 @@ static char LGFirstArgumentType(const char *encoding) {
                           object:nil queue:mainQueue
                        usingBlock:^(NSNotification *note) {
             (void)note;
-            UIApplication *app = [UIApplication sharedApplication];
-            if (app.isLowPowerModeEnabled) {
+            if ([[NSProcessInfo processInfo] isLowPowerModeEnabled]) {
                 [weakSelf stopDiscoveryTimer];
             } else {
                 [weakSelf startDiscoveryTimer];
@@ -1490,10 +1486,11 @@ static char LGFirstArgumentType(const char *encoding) {
     // Control Center can make SpringBoard inactive. Keep discovery alive while
     // its window is visible, but stop polling when there is no Control Center.
     UIApplication *app = [UIApplication sharedApplication];
-    NSProcessInfoThermalState thermalState = [NSProcessInfo processInfo].thermalState;
+    NSProcessInfo *processInfo = [NSProcessInfo processInfo];
+    NSProcessInfoThermalState thermalState = processInfo.thermalState;
     UIWindow *window = [self controlCenterWindow];
     BOOL reducedWorkMode = app.applicationState != UIApplicationStateActive ||
-                           app.isLowPowerModeEnabled ||
+                           [processInfo isLowPowerModeEnabled] ||
                            thermalState >= NSProcessInfoThermalStateSerious;
     if (reducedWorkMode && !window) {
         [self stopDiscoveryTimer];

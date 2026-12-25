@@ -117,6 +117,10 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 - 百分比模块同时包含 arm64 和 arm64e 架构切片，匹配 RootHide 插件并避免在 arm64e 设备上无法注入。
 - 打包时校验两个架构切片，缺失时停止生成 deb。
 
+### v1.1.8 修复 SpringBoard 低电量状态崩溃
+
+- 改为从 `NSProcessInfo` 读取低电量状态，避免向 `SpringBoard` 发送不支持的 selector 并触发安全模式。
+
 ## 🔄 Troubleshooting
 
 ### Effect not appearing?
