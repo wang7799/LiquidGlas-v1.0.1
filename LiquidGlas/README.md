@@ -108,6 +108,10 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 
 - 控制中心窗口类名无法直接识别时，有预算地扫描所有可见窗口，兼容 RootHide 下使用独立高层窗口的控制中心。
 
+### v1.1.6 适配独立控制中心进程
+
+- 在 `com.apple.controlcenter` 进程中直接使用可见应用窗口进行百分比发现，不再依赖系统窗口/视图类名；保留 SpringBoard 中的有预算扫描。
+
 ## 🔄 Troubleshooting
 
 ### Effect not appearing?

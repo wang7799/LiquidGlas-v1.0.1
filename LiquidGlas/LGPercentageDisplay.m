@@ -1416,6 +1416,19 @@ static char LGFirstArgumentType(const char *encoding) {
 // shared node budget so a separate high-level Control Center window is found.
 - (UIWindow *)controlCenterWindow {
     NSArray<UIWindow *> *windows = LGAllWindows();
+    NSString *bundleIdentifier = [[NSBundle mainBundle] bundleIdentifier];
+    if ([bundleIdentifier isEqualToString:@"com.apple.controlcenter"]) {
+        for (UIWindow *window in windows) {
+            if (window && !window.hidden && window.alpha >= 0.01 && window.isKeyWindow) {
+                return window;
+            }
+        }
+        for (NSInteger index = (NSInteger)windows.count - 1; index >= 0; index--) {
+            UIWindow *window = windows[(NSUInteger)index];
+            if (window && !window.hidden && window.alpha >= 0.01) return window;
+        }
+    }
+
     for (UIWindow *window in windows) {
         if (!window || window.hidden || window.alpha < 0.01) continue;
         const char *name = class_getName([window class]);
