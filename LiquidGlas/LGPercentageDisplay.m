@@ -1859,7 +1859,7 @@ static char LGFirstArgumentType(const char *encoding) {
     CGFloat cornerRadius = MIN(CGRectGetWidth(materialHost.bounds),
                                CGRectGetHeight(materialHost.bounds)) / 2.0;
     materialHost.layer.cornerRadius = cornerRadius;
-    materialHost.layer.cornerCurve = kCACornerCurveContinuous;
+    materialHost.layer.cornerCurve = @"continuous";
     materialHost.layer.masksToBounds = YES;
 
     UIVisualEffectView *existingMaterial =
@@ -1880,7 +1880,7 @@ static char LGFirstArgumentType(const char *encoding) {
     material.accessibilityElementsHidden = YES;
     material.clipsToBounds = YES;
     material.layer.cornerRadius = cornerRadius;
-    material.layer.cornerCurve = kCACornerCurveContinuous;
+    material.layer.cornerCurve = @"continuous";
     material.layer.borderWidth = 1.0;
     material.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.28].CGColor;
     material.contentView.backgroundColor =
