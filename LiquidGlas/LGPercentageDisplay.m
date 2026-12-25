@@ -421,8 +421,10 @@ static NSArray<UIWindow *> *LGAllWindows(void) {
 
 // Whether the subtree contains a Control Center view. The name test is the
 // signal that survives a rename of the surrounding controllers.
-static BOOL LGSubtreeLooksLikeControlCenter(UIView *view, NSInteger depth) {
-    if (!view) return NO;
+static BOOL LGSubtreeLooksLikeControlCenter(UIView *view, NSInteger depth,
+                                            NSUInteger *budget) {
+    if (!view || !budget || *budget == 0) return NO;
+    (*budget)--;
     const char *name = class_getName([view class]);
     if (name && (strcasestr(name, "CCUI") != NULL ||
                  strcasestr(name, "MRU") != NULL ||
@@ -431,7 +433,8 @@ static BOOL LGSubtreeLooksLikeControlCenter(UIView *view, NSInteger depth) {
     }
     if (depth <= 0) return NO;
     for (UIView *sub in view.subviews) {
-        if (LGSubtreeLooksLikeControlCenter(sub, depth - 1)) return YES;
+        if (LGSubtreeLooksLikeControlCenter(sub, depth - 1, budget)) return YES;
+        if (*budget == 0) break;
     }
     return NO;
 }
@@ -1409,11 +1412,11 @@ static char LGFirstArgumentType(const char *encoding) {
 
 #pragma mark Discovery
 
-// The Control Center window. The name test is cheap and runs on every tick;
-// the subtree scan is the fallback and is throttled.
+// Prefer named Control Center windows, then scan every visible window with a
+// shared node budget so a separate high-level Control Center window is found.
 - (UIWindow *)controlCenterWindow {
-    UIWindow *fallback = nil;
-    for (UIWindow *window in LGAllWindows()) {
+    NSArray<UIWindow *> *windows = LGAllWindows();
+    for (UIWindow *window in windows) {
         if (!window || window.hidden || window.alpha < 0.01) continue;
         const char *name = class_getName([window class]);
         if (name && (strcasestr(name, "ControlCenter") != NULL ||
@@ -1426,15 +1429,19 @@ static char LGFirstArgumentType(const char *encoding) {
                                strcasestr(controllerName, "CCUI") != NULL)) {
             return window;
         }
-        if (!fallback) fallback = window;
     }
-    // Fallback: look at the hierarchy, but not more than once every two
-    // seconds, because it walks the whole tree.
+
     double now = CFAbsoluteTimeGetCurrent();
-    if (fallback && (now - _lastSubtreeScan) > 2.0) {
-        _lastSubtreeScan = now;
-        UIView *root = fallback.rootViewController.view ?: fallback;
-        if (LGSubtreeLooksLikeControlCenter(root, 8)) return fallback;
+    if ((now - _lastSubtreeScan) <= 2.0) return nil;
+    _lastSubtreeScan = now;
+
+    NSUInteger budget = kLGScanBudget;
+    for (NSInteger index = (NSInteger)windows.count - 1;
+         index >= 0 && budget > 0; index--) {
+        UIWindow *window = windows[(NSUInteger)index];
+        if (!window || window.hidden || window.alpha < 0.01) continue;
+        UIView *root = window.rootViewController.view ?: window;
+        if (LGSubtreeLooksLikeControlCenter(root, 12, &budget)) return window;
     }
     return nil;
 }
