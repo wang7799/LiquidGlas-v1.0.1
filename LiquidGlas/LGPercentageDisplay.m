@@ -119,6 +119,7 @@ static const double kLGValueAgreementTolerance = 0.15;
 static const double kLGValueEpsilon = 0.005;
 // The shortest interval between two system value reads on the slider path.
 static const double kLGValueReadInterval = 0.1;
+static const double kLGDescriptorRetryInterval = 0.5;
 
 // The private colour setters that belong to the glyph.
 //
@@ -238,7 +239,7 @@ static NSArray<LGSliderDescriptor *> *LGSliderDescriptorTable(void) {
                                           classHints:kLGVolumeClassHints
                                   accessibilityHints:kLGVolumeAccessibilityHints
                                          valueReader:LGReadSystemVolume
-                                           iconColor:[UIColor systemGreenColor]
+                                           iconColor:[UIColor systemBlueColor]
                                        percentageKey:kLGKeyShowVolumePercentage
                         percentageEnabledByDefault:YES];
         LGSliderDescriptor *brightness =
@@ -246,7 +247,7 @@ static NSArray<LGSliderDescriptor *> *LGSliderDescriptorTable(void) {
                                           classHints:kLGBrightnessClassHints
                                   accessibilityHints:kLGBrightnessAccessibilityHints
                                          valueReader:LGReadScreenBrightness
-                                           iconColor:[UIColor systemBlueColor]
+                                            iconColor:[UIColor systemRedColor]
                                        percentageKey:kLGKeyShowBrightnessPercentage
                         percentageEnabledByDefault:YES];
         table = @[volume, brightness];
@@ -274,6 +275,7 @@ static NSArray<LGSliderDescriptor *> *LGSliderDescriptorTable(void) {
 @property (nonatomic, assign) CGRect lastBounds;
 @property (nonatomic, assign) CGFloat lastFontSize;
 @property (nonatomic, assign) double lastValueRead;
+@property (nonatomic, assign) double lastDescriptorAttempt;
 @property (nonatomic, assign) double lastPublicValue;
 @property (nonatomic, assign) double lastNormalizedValue;
 
@@ -816,8 +818,8 @@ static char LGFirstArgumentType(const char *encoding) {
 - (void)startDiscoveryTimer;
 - (void)stopDiscoveryTimer;
 - (void)discoveryTick;
-- (BOOL)hasActiveSlider;
-- (BOOL)hasAllSliders;
+- (BOOL)hasAllVisiblePercentages;
+- (BOOL)hasVisiblePercentageForDescriptor:(LGSliderDescriptor *)descriptor;
 - (void)scanForSlidersInRoot:(UIView *)root;
 - (void)showLoadBannerIfNeeded;
 - (void)updateHUD;
@@ -1047,20 +1049,23 @@ static char LGFirstArgumentType(const char *encoding) {
     if (![slider isKindOfClass:[UIView class]]) return;
     LGSliderState *state = [_states objectForKey:slider];
     if (!state) {
-        // The kind of a slider is resolved exactly once. A slider that is not
-        // one of ours is remembered as such, so the matching cost is paid
-        // once per slider and not once per layout pass.
         state = [[LGSliderState alloc] init];
         state.slider = slider;
-        state.descriptor = [self descriptorForSlider:slider];
         [_states setObject:state forKey:slider];
-        if (state.descriptor) {
-            LGLog(@"registered %@ slider %@",
-                  state.descriptor.kind == LGSliderKindVolume ? @"volume" : @"brightness",
-                  NSStringFromClass([slider class]));
-        }
     }
-    if (!state.descriptor) return;
+    if (!state.descriptor) {
+        double now = CFAbsoluteTimeGetCurrent();
+        if (state.lastDescriptorAttempt > 0.0 &&
+            (now - state.lastDescriptorAttempt) < kLGDescriptorRetryInterval) {
+            return;
+        }
+        state.lastDescriptorAttempt = now;
+        state.descriptor = [self descriptorForSlider:slider];
+        if (!state.descriptor) return;
+        LGLog(@"registered %@ slider %@",
+              state.descriptor.kind == LGSliderKindVolume ? @"volume" : @"brightness",
+              NSStringFromClass([slider class]));
+    }
     [self applyState:state force:NO];
 }
 
@@ -1288,11 +1293,13 @@ static char LGFirstArgumentType(const char *encoding) {
     // Attaching a subview during a layout pass is not allowed, so the label
     // joins the slider after the current pass has finished.
     __weak UIView *weakSlider = slider;
+    __weak LGPercentageController *weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIView *strongSlider = weakSlider;
         if (!strongSlider || label.superview == strongSlider) return;
         [strongSlider addSubview:label];
         [strongSlider bringSubviewToFront:label];
+        [weakSelf updateHUD];
     });
     [self layoutLabelForState:state];
     return label;
@@ -1488,44 +1495,29 @@ static char LGFirstArgumentType(const char *encoding) {
         [self refreshConfiguration];
     }
 
-    if (![self hasActiveSlider]) {
+    if (![self hasAllVisiblePercentages]) {
         UIView *root = window.rootViewController.view ?: window;
         [self scanForSlidersInRoot:root];
     }
     [self updateHUD];
 
     // Slider callbacks already receive value and layout changes, so discovery
-    // is unnecessary once both controls have been registered.
-    if ([self hasAllSliders]) {
+    // is unnecessary once every enabled percentage label is actually visible.
+    if ([self hasAllVisiblePercentages]) {
         [self stopDiscoveryTimer];
     }
 }
 
-- (BOOL)hasActiveSlider {
-    for (LGSliderState *state in [_states objectEnumerator]) {
-        if (state.descriptor) return YES;
+- (BOOL)hasAllVisiblePercentages {
+    for (LGSliderDescriptor *descriptor in LGSliderDescriptorTable()) {
+        if (![self.configuration percentageEnabledForDescriptor:descriptor]) continue;
+        if (![self hasVisiblePercentageForDescriptor:descriptor]) return NO;
     }
-    return NO;
-}
-
-- (BOOL)hasAllSliders {
-    NSUInteger registeredKinds = 0;
-    NSArray<LGSliderDescriptor *> *descriptors = LGSliderDescriptorTable();
-    for (LGSliderDescriptor *descriptor in descriptors) {
-        BOOL registered = NO;
-        for (LGSliderState *state in [_states objectEnumerator]) {
-            if (state.descriptor == descriptor) {
-                registered = YES;
-                break;
-            }
-        }
-        if (registered) registeredKinds++;
-    }
-    return registeredKinds == descriptors.count;
+    return YES;
 }
 
 // The fallback discovery path: a bounded, breadth limited scan that only runs
-// until a slider has been registered.
+// until all enabled percentage labels are visible.
 - (void)scanForSlidersInRoot:(UIView *)root {
     if (!root) return;
     NSUInteger budget = kLGScanBudget;
@@ -1570,8 +1562,20 @@ static char LGFirstArgumentType(const char *encoding) {
         [self hideHUD];
         return;
     }
-    if ([self hasActiveSlider]) {
-        // A real slider carries the percentage, the HUD would only duplicate it.
+    NSMutableArray<NSString *> *readouts = [NSMutableArray array];
+    for (LGSliderDescriptor *descriptor in LGSliderDescriptorTable()) {
+        if (![self.configuration percentageEnabledForDescriptor:descriptor] ||
+            [self hasVisiblePercentageForDescriptor:descriptor]) {
+            continue;
+        }
+        CGFloat value = descriptor.valueReader();
+        NSString *valueText = (value >= 0.0)
+            ? [NSString stringWithFormat:@"%ld%%", (long)LGPercentFromNormalizedValue(value)]
+            : @"--";
+        NSString *name = descriptor.kind == LGSliderKindVolume ? @"音量" : @"亮度";
+        [readouts addObject:[NSString stringWithFormat:@"%@ %@", name, valueText]];
+    }
+    if (readouts.count == 0) {
         [self hideHUD];
         return;
     }
@@ -1580,17 +1584,17 @@ static char LGFirstArgumentType(const char *encoding) {
         [self hideHUD];
         return;
     }
-    CGFloat volume = LGReadSystemVolume();
-    CGFloat brightness = LGReadScreenBrightness();
-    NSString *volumeText = (volume >= 0.0)
-        ? [NSString stringWithFormat:@"%ld%%", (long)LGPercentFromNormalizedValue(volume)]
-        : @"--";
-    NSString *brightnessText = (brightness >= 0.0)
-        ? [NSString stringWithFormat:@"%ld%%", (long)LGPercentFromNormalizedValue(brightness)]
-        : @"--";
-    NSString *text = [NSString stringWithFormat:@"音量 %@    亮度 %@",
-                      volumeText, brightnessText];
-    [self showHUDInWindow:window text:text];
+    [self showHUDInWindow:window text:[readouts componentsJoinedByString:@"    "]];
+}
+
+- (BOOL)hasVisiblePercentageForDescriptor:(LGSliderDescriptor *)descriptor {
+    for (LGSliderState *state in [_states objectEnumerator]) {
+        if (state.descriptor == descriptor && state.slider && state.label &&
+            !state.label.hidden && state.label.superview == state.slider) {
+            return YES;
+        }
+    }
+    return NO;
 }
 
 - (void)showHUDInWindow:(UIWindow *)window text:(NSString *)text {
