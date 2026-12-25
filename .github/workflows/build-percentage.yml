@@ -75,6 +75,24 @@ jobs:
             '</plist>' > build/LGPercentageDisplay.plist
           plutil -lint build/LGPercentageDisplay.plist
 
+      - name: Package RootHide and rootless debs
+        if: matrix.os == 'macos-15'
+        run: |
+          set -e
+          mkdir -p extra/Library/MobileSubstrate/DynamicLibraries
+          cp build/LGPercentageDisplay.dylib \
+            extra/Library/MobileSubstrate/DynamicLibraries/LGPercentageDisplay.dylib
+          cp build/LGPercentageDisplay.plist \
+            extra/Library/MobileSubstrate/DynamicLibraries/LGPercentageDisplay.plist
+          python3 build_debs.py
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-15'
+        with:
+          name: liquidglas-v1.2.0-debs
+          path: release-debs/*.deb
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         with:
           name: lg-percentage-dylib-${{ matrix.os }}

@@ -50,7 +50,7 @@ apt-get install liquidglas
 | 找不到滑条时的保底浮层 | `showFallbackHUD` | 开 |
 | 百分比字号 | `percentageFontSize` | 12 (9~24) |
 
-> 改动只在源码。GitHub Release 里的 deb 需要重新编译的 `LGPercentageDisplay.dylib`（由 CI 产出）合进 payload 才会带上本功能，见下方「Build from Source」。
+> 百分比模块由 macOS CI 编译。推送源码后，`.github/workflows/build-percentage.yml` 会将 universal dylib 合入 payload 并产出 v1.2.0 deb 构建产物；不要用仓库里旧的 `extra/` 模块发布新功能。
 
 ### v1.0.3 修复：百分比不显示
 
@@ -125,6 +125,13 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 
 - 保留 Clear 通透模式，适度加强边缘折射与高光、降低背景扩散，并小幅提高取样质量。
 - 只修改偏好设置默认值，不覆盖用户已保存的材质偏好。
+
+### v1.2.0 侧边音量 HUD 百分比
+
+- 按机身侧边音量键时，在系统音量 HUD 旁显示当前音量百分比；控制中心内原有的滑块百分比保持不变。
+- 百分比放在弹性动画滑块外，避免改动或遮挡系统 HUD 的动画层级。
+- 仅在系统音量变化时进行有预算的 HUD 查找，并短暂显示读数；不增加常驻轮询。
+- 控制中心音量图标默认为蓝色、亮度图标默认为红色，轨道和填充色不受图标染色影响。
 
 ## 🔄 Troubleshooting
 

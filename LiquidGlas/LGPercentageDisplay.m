@@ -1,5 +1,5 @@
 //
-//  LGPercentageDisplay.m  (v1.1.2)
+//  LGPercentageDisplay.m  (v1.2.0)
 //  LiquidGlas - Control Center volume / brightness percentage + coloured icons
 //
 //  Shape (the full reasoning is in NOTES.md):
@@ -564,6 +564,14 @@ static BOOL LGClassChainMatches(UIView *slider, const char * const *hints) {
     return NO;
 }
 
+static BOOL LGHasElasticAncestor(UIView *view) {
+    for (UIView *node = view; node; node = node.superview) {
+        const char *name = class_getName([node class]);
+        if (name && strncmp(name, "SBElastic", 9) == 0) return YES;
+    }
+    return NO;
+}
+
 static BOOL LGTextMatchesHint(NSString *text, const char *hint) {
     if (text.length == 0) return NO;
     NSString *needle = [NSString stringWithUTF8String:hint];
@@ -791,6 +799,7 @@ static char LGFirstArgumentType(const char *encoding) {
 - (void)start;
 - (void)handleSliderEvent:(UIView *)slider;
 - (void)handleSystemValueChange;
+- (void)handleSystemVolumeChange;
 - (void)markConfigurationStale;
 - (void)refreshConfiguration;
 
@@ -825,6 +834,9 @@ static char LGFirstArgumentType(const char *encoding) {
 - (void)updateHUD;
 - (void)showHUDInWindow:(UIWindow *)window text:(NSString *)text;
 - (void)hideHUD;
+- (UIView *)sideVolumeHUDSliderInWindow:(UIWindow **)outWindow;
+- (void)updateSideVolumeHUDForGeneration:(NSUInteger)generation attempt:(NSUInteger)attempt;
+- (void)hideSideVolumeHUD;
 
 @end
 
@@ -840,6 +852,9 @@ static char LGFirstArgumentType(const char *encoding) {
     double _hudBannerUntil;
     UIView *_hudContainer;
     UILabel *_hudLabel;
+    UIView *_sideVolumeHUDContainer;
+    UILabel *_sideVolumeHUDLabel;
+    NSUInteger _sideVolumeHUDGeneration;
 }
 
 + (instancetype)sharedController {
@@ -924,24 +939,29 @@ static char LGFirstArgumentType(const char *encoding) {
     NSOperationQueue *mainQueue = [NSOperationQueue mainQueue];
     __weak LGPercentageController *weakSelf = self;
 
-    void (^onValueChange)(NSNotification *) = ^(NSNotification *note) {
+    void (^onBrightnessChange)(NSNotification *) = ^(NSNotification *note) {
         (void)note;
         [weakSelf handleSystemValueChange];
+    };
+    void (^onVolumeChange)(NSNotification *) = ^(NSNotification *note) {
+        (void)note;
+        [weakSelf handleSystemVolumeChange];
     };
     void (^onWindowEvent)(NSNotification *) = ^(NSNotification *note) {
         (void)note;
         [weakSelf startDiscoveryTimer];
     };
 
-    NSArray<NSString *> *valueNames = @[UIScreenBrightnessDidChangeNotification,
-                                       @"AVSystemController_SystemVolumeDidChangeNotification"];
-    for (NSString *name in valueNames) {
-        id token = [center addObserverForName:name object:nil queue:mainQueue
-                                    usingBlock:onValueChange];
-        // The notification centre owns the token; it stays valid for the
-        // lifetime of the process.
-        (void)token;
-    }
+    id brightnessToken = [center addObserverForName:UIScreenBrightnessDidChangeNotification
+                                               object:nil queue:mainQueue
+                                          usingBlock:onBrightnessChange];
+    id volumeToken = [center addObserverForName:@"AVSystemController_SystemVolumeDidChangeNotification"
+                                           object:nil queue:mainQueue
+                                      usingBlock:onVolumeChange];
+    // The notification centre owns the tokens; they stay valid for the
+    // lifetime of the process.
+    (void)brightnessToken;
+    (void)volumeToken;
 
     NSArray<NSString *> *windowNames = @[UIApplicationDidBecomeActiveNotification,
                                          UIWindowDidBecomeVisibleNotification,
@@ -1075,6 +1095,16 @@ static char LGFirstArgumentType(const char *encoding) {
     [self updateHUD];
 }
 
+- (void)handleSystemVolumeChange {
+    [self handleSystemValueChange];
+    NSUInteger generation = ++_sideVolumeHUDGeneration;
+    __weak LGPercentageController *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [weakSelf updateSideVolumeHUDForGeneration:generation attempt:0];
+    });
+}
+
 // Recognition, in order of confidence:
 //   1. an explicit accessibility label or identifier,
 //   2. a class name in the chain,
@@ -1136,14 +1166,59 @@ static char LGFirstArgumentType(const char *encoding) {
 }
 
 // The SpringBoard volume HUD reuses Control Center views inside an elastic
-// hierarchy and animates them, so a label there fights the animation.
+// hierarchy. Keep labels out of that animated subtree; its readout is attached
+// beside the slider instead.
 - (BOOL)isEligibleSlider:(UIView *)slider {
-    for (UIView *node = slider; node; node = node.superview) {
-        const char *name = class_getName([node class]);
-        if (!name) break;
-        if (strncmp(name, "SBElastic", 8) == 0) return NO;
+    return !LGHasElasticAncestor(slider);
+}
+
+- (UIView *)sideVolumeHUDSliderInWindow:(UIWindow **)outWindow {
+    NSString *bundleIdentifier = [[NSBundle mainBundle] bundleIdentifier];
+    if (![bundleIdentifier isEqualToString:@"com.apple.springboard"]) return nil;
+
+    CGFloat publicVolume = LGReadSystemVolume();
+    NSArray<UIWindow *> *windows = LGAllWindows();
+    NSUInteger budget = kLGScanBudget;
+    for (NSInteger index = (NSInteger)windows.count - 1;
+         index >= 0 && budget > 0; index--) {
+        UIWindow *window = windows[(NSUInteger)index];
+        if (!window || window.hidden || window.alpha < 0.01) continue;
+
+        UIView *root = window.rootViewController.view ?: window;
+        NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:root];
+        while (stack.count > 0 && budget > 0) {
+            UIView *view = stack.lastObject;
+            [stack removeLastObject];
+            budget--;
+            if (view.hidden || view.alpha < 0.01) continue;
+
+            const char *name = class_getName([view class]);
+            if (name && strcasestr(name, "slider") != NULL &&
+                LGHasElasticAncestor(view)) {
+                BOOL volumeMatch =
+                    LGClassChainMatches(view, kLGVolumeClassHints) ||
+                    LGAccessibilityChainMatches(view, kLGVolumeAccessibilityHints);
+                if (!volumeMatch && publicVolume >= 0.0) {
+                    LGPrivateReading reading = LGReadPrivateSlider(view);
+                    double raw = reading.value;
+                    double normalized = raw > 1.0 ? raw / 100.0 : raw;
+                    volumeMatch = isfinite(normalized) && normalized >= 0.0 &&
+                                  normalized <= 1.0 &&
+                                  fabs(normalized - (double)publicVolume) <=
+                                      kLGValueAgreementTolerance;
+                }
+                if (volumeMatch) {
+                    if (outWindow) *outWindow = window;
+                    return view;
+                }
+            }
+
+            for (UIView *subview in view.subviews) {
+                [stack addObject:subview];
+            }
+        }
     }
-    return YES;
+    return nil;
 }
 
 #pragma mark Applying a state
@@ -1551,7 +1626,106 @@ static char LGFirstArgumentType(const char *encoding) {
     }
 }
 
-#pragma mark Fallback HUD
+#pragma mark HUD Readouts
+
+- (void)updateSideVolumeHUDForGeneration:(NSUInteger)generation
+                                 attempt:(NSUInteger)attempt {
+    if (generation != _sideVolumeHUDGeneration) return;
+    if (_configurationStale) [self refreshConfiguration];
+
+    LGSliderDescriptor *volumeDescriptor = nil;
+    for (LGSliderDescriptor *descriptor in LGSliderDescriptorTable()) {
+        if (descriptor.kind == LGSliderKindVolume) {
+            volumeDescriptor = descriptor;
+            break;
+        }
+    }
+    if (!volumeDescriptor ||
+        ![self.configuration percentageEnabledForDescriptor:volumeDescriptor]) {
+        [self hideSideVolumeHUD];
+        return;
+    }
+
+    UIWindow *window = nil;
+    UIView *slider = [self sideVolumeHUDSliderInWindow:&window];
+    if (!slider || !window) {
+        if (attempt == 0) {
+            __weak LGPercentageController *weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                         (int64_t)(0.12 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                [weakSelf updateSideVolumeHUDForGeneration:generation attempt:1];
+            });
+        } else {
+            [self hideSideVolumeHUD];
+        }
+        return;
+    }
+
+    CGFloat volume = LGReadSystemVolume();
+    if (!isfinite(volume) || volume < 0.0) {
+        [self hideSideVolumeHUD];
+        return;
+    }
+
+    if (!_sideVolumeHUDContainer) {
+        UIView *container = [[UIView alloc] initWithFrame:CGRectZero];
+        container.backgroundColor = [UIColor colorWithWhite:0.05 alpha:0.78];
+        container.layer.cornerRadius = 12.0;
+        container.userInteractionEnabled = NO;
+        container.accessibilityElementsHidden = YES;
+        UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
+        label.textAlignment = NSTextAlignmentCenter;
+        label.textColor = [UIColor whiteColor];
+        label.font = [UIFont monospacedDigitSystemFontOfSize:13.0
+                                                       weight:UIFontWeightSemibold];
+        [container addSubview:label];
+        _sideVolumeHUDContainer = container;
+        _sideVolumeHUDLabel = label;
+    }
+
+    CGRect sliderFrame = [slider convertRect:slider.bounds toView:window];
+    CGRect safeBounds = UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets);
+    CGFloat badgeWidth = MIN(50.0, MAX(42.0, CGRectGetWidth(safeBounds) - 8.0));
+    CGFloat badgeHeight = 26.0;
+    CGFloat x = CGRectGetMaxX(sliderFrame) + 8.0;
+    if (x + badgeWidth > CGRectGetMaxX(safeBounds)) {
+        x = CGRectGetMinX(sliderFrame) - badgeWidth - 8.0;
+    }
+    x = MIN(MAX(x, CGRectGetMinX(safeBounds) + 4.0),
+            CGRectGetMaxX(safeBounds) - badgeWidth - 4.0);
+    CGFloat y = CGRectGetMidY(sliderFrame) - badgeHeight / 2.0;
+    y = MIN(MAX(y, CGRectGetMinY(safeBounds) + 4.0),
+            CGRectGetMaxY(safeBounds) - badgeHeight - 4.0);
+
+    _sideVolumeHUDContainer.frame = CGRectMake(x, y, badgeWidth, badgeHeight);
+    _sideVolumeHUDLabel.frame = CGRectInset(_sideVolumeHUDContainer.bounds, 2.0, 2.0);
+    _sideVolumeHUDLabel.text =
+        [NSString stringWithFormat:@"%ld%%", (long)LGPercentFromNormalizedValue(volume)];
+    if (_sideVolumeHUDContainer.superview != window) {
+        [_sideVolumeHUDContainer removeFromSuperview];
+        [window addSubview:_sideVolumeHUDContainer];
+    }
+    [window bringSubviewToFront:_sideVolumeHUDContainer];
+    _sideVolumeHUDContainer.hidden = NO;
+    _sideVolumeHUDContainer.alpha = 1.0;
+
+    __weak LGPercentageController *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        LGPercentageController *strongSelf = weakSelf;
+        if (strongSelf && generation == strongSelf->_sideVolumeHUDGeneration) {
+            [strongSelf hideSideVolumeHUD];
+        }
+    });
+}
+
+- (void)hideSideVolumeHUD {
+    UIView *container = _sideVolumeHUDContainer;
+    if (!container) return;
+    container.hidden = YES;
+    [container removeFromSuperview];
+}
 
 - (void)showLoadBannerIfNeeded {
     if (_bannerShown) return;
