@@ -1,5 +1,5 @@
 //
-//  LGPercentageDisplay.m  (v1.2.1)
+//  LGPercentageDisplay.m  (v1.2.2)
 //  LiquidGlas - Control Center volume / brightness percentage + coloured icons
 //
 //  Shape (the full reasoning is in NOTES.md):
@@ -1839,15 +1839,34 @@ static char LGFirstArgumentType(const char *encoding) {
 
 - (void)applyLiquidMaterialToVolumeHUDSlider:(UIView *)slider {
     UIView *materialHost = nil;
+    CGFloat smallestHostArea = CGFLOAT_MAX;
     for (UIView *node = slider; node; node = node.superview) {
         const char *name = class_getName([node class]);
         if (name && strncmp(name, "SBElastic", 9) == 0) {
-            materialHost = node;
-            break;
+            CGFloat width = CGRectGetWidth(node.bounds);
+            CGFloat height = CGRectGetHeight(node.bounds);
+            CGFloat area = width * height;
+            if (width >= 24.0 && width <= 160.0 &&
+                height >= 80.0 && height <= 360.0 &&
+                height > width * 1.5 && area < smallestHostArea) {
+                materialHost = node;
+                smallestHostArea = area;
+            }
         }
     }
-    if (!materialHost ||
-        objc_getAssociatedObject(materialHost, &kLGVolumeHUDMaterialKey)) {
+    if (!materialHost) return;
+
+    CGFloat cornerRadius = MIN(CGRectGetWidth(materialHost.bounds),
+                               CGRectGetHeight(materialHost.bounds)) / 2.0;
+    materialHost.layer.cornerRadius = cornerRadius;
+    materialHost.layer.cornerCurve = kCACornerCurveContinuous;
+    materialHost.layer.masksToBounds = YES;
+
+    UIVisualEffectView *existingMaterial =
+        objc_getAssociatedObject(materialHost, &kLGVolumeHUDMaterialKey);
+    if (existingMaterial) {
+        existingMaterial.frame = materialHost.bounds;
+        existingMaterial.layer.cornerRadius = cornerRadius;
         return;
     }
 
@@ -1860,8 +1879,8 @@ static char LGFirstArgumentType(const char *encoding) {
     material.userInteractionEnabled = NO;
     material.accessibilityElementsHidden = YES;
     material.clipsToBounds = YES;
-    material.layer.cornerRadius = MIN(CGRectGetWidth(materialHost.bounds),
-                                      CGRectGetHeight(materialHost.bounds)) / 2.0;
+    material.layer.cornerRadius = cornerRadius;
+    material.layer.cornerCurve = kCACornerCurveContinuous;
     material.layer.borderWidth = 1.0;
     material.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.28].CGColor;
     material.contentView.backgroundColor =
