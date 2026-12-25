@@ -121,6 +121,11 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 
 - 改为从 `NSProcessInfo` 读取低电量状态，避免向 `SpringBoard` 发送不支持的 selector 并触发安全模式。
 
+### v1.1.9 调整通透玻璃材质默认值
+
+- 保留 Clear 通透模式，适度加强边缘折射与高光、降低背景扩散，并小幅提高取样质量。
+- 只修改偏好设置默认值，不覆盖用户已保存的材质偏好。
+
 ## 🔄 Troubleshooting
 
 ### Effect not appearing?
