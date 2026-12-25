@@ -50,7 +50,7 @@ apt-get install liquidglas
 | 找不到滑条时的保底浮层 | `showFallbackHUD` | 开 |
 | 百分比字号 | `percentageFontSize` | 12 (9~24) |
 
-> 百分比模块由 macOS CI 编译。推送源码后，`.github/workflows/build-percentage.yml` 会将 universal dylib 合入 payload 并产出 v1.2.0 deb 构建产物；不要用仓库里旧的 `extra/` 模块发布新功能。
+> 百分比模块由 macOS CI 编译。推送源码后，`.github/workflows/build-percentage.yml` 会将 universal dylib 合入 payload 并产出 deb 构建产物；不要用仓库里旧的 `extra/` 模块发布新功能。
 
 ### v1.0.3 修复：百分比不显示
 
@@ -132,6 +132,13 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 - 百分比放在弹性动画滑块外，避免改动或遮挡系统 HUD 的动画层级。
 - 仅在系统音量变化时进行有预算的 HUD 查找，并短暂显示读数；不增加常驻轮询。
 - 控制中心音量图标默认为蓝色、亮度图标默认为红色，轨道和填充色不受图标染色影响。
+
+### v1.2.1 修复侧边音量 HUD
+
+- 在 SpringBoard 的弹性音量滑块事件上直接识别音量 HUD，避免只依赖控制中心视图发现流程。
+- 延长短时、有次数上限的 HUD 查找，兼容音量弹层的入场动画。
+- 在音量 HUD 背后添加原生超薄材质和浅色边缘，并让百分比徽标也使用半透明模糊材质。
+- 材质仅在 HUD 出现时创建，不启用常驻扫描。
 
 ## 🔄 Troubleshooting
 

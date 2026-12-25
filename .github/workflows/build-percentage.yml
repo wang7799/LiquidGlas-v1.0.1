@@ -89,7 +89,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'macos-15'
         with:
-          name: liquidglas-v1.2.0-debs
+          name: liquidglas-v1.2.1-debs
           path: release-debs/*.deb
           if-no-files-found: error
 
