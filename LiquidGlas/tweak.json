@@ -3,7 +3,7 @@
   "name": "LiquidGlas",
   "shortName": "LiquidGlas",
   "author": "LQTG",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "builds": "latest",
   "type": "tweak",
   "description": "为 iOS 控制中心提供可自定义的液态玻璃效果、音量和亮度百分比。",
@@ -69,6 +69,13 @@
       "title": "玻璃色调",
       "description": "设置玻璃效果的自定义十六进制颜色",
       "default": "#2563eb"
+    },
+    {
+      "key": "showPercentage",
+      "type": "boolean",
+      "title": "显示音量和亮度百分比",
+      "description": "总开关：同时显示或隐藏控制中心音量与亮度百分比",
+      "default": true
     },
     {
       "key": "showVolumePercentage",

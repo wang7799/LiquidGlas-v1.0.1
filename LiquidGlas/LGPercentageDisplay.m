@@ -62,6 +62,7 @@
 static NSString * const kLGPrefsDomain = @"com.wang7799.liquidglas";
 
 // Preference keys that already exist and keep working.
+static NSString * const kLGKeyShowPercentage = @"showPercentage";
 static NSString * const kLGKeyShowVolumePercentage = @"showVolumePercentage";
 static NSString * const kLGKeyShowBrightnessPercentage = @"showBrightnessPercentage";
 static NSString * const kLGKeyShowFallbackHUD = @"showFallbackHUD";
@@ -305,6 +306,7 @@ static NSArray<LGSliderDescriptor *> *LGSliderDescriptorTable(void) {
 // The percentage switch per descriptor, keyed by the descriptor's preference
 // key. The table drives it, so a new kind needs no code here.
 @property (nonatomic, copy) NSDictionary<NSString *, NSNumber *> *percentageFlags;
+@property (nonatomic, assign) BOOL showPercentage;
 @property (nonatomic, assign) BOOL showFallbackHUD;
 @property (nonatomic, assign) BOOL showLoadBanner;
 @property (nonatomic, assign) BOOL colorizeSliderIcons;
@@ -318,6 +320,7 @@ static NSArray<LGSliderDescriptor *> *LGSliderDescriptorTable(void) {
 @implementation LGConfiguration
 
 - (BOOL)percentageEnabledForDescriptor:(LGSliderDescriptor *)descriptor {
+    if (!self.showPercentage) return NO;
     NSNumber *flag = self.percentageFlags[descriptor.percentageKey];
     if (!flag) return descriptor.percentageEnabledByDefault;
     return flag.boolValue;
@@ -852,6 +855,7 @@ static char LGFirstArgumentType(const char *encoding) {
         _states = [NSMapTable weakToStrongObjectsMapTable];
         LGConfiguration *configuration = [[LGConfiguration alloc] init];
         configuration.percentageFlags = @{};
+        configuration.showPercentage = YES;
         configuration.showFallbackHUD = YES;
         configuration.showLoadBanner = YES;
         configuration.colorizeSliderIcons = YES;
@@ -891,6 +895,7 @@ static char LGFirstArgumentType(const char *encoding) {
 
     LGConfiguration *configuration = [[LGConfiguration alloc] init];
     configuration.percentageFlags = flags;
+    configuration.showPercentage = LGPreferenceBool(domain, kLGKeyShowPercentage, YES);
     configuration.showFallbackHUD = LGPreferenceBool(domain, kLGKeyShowFallbackHUD, YES);
     configuration.showLoadBanner = LGPreferenceBool(domain, kLGKeyShowLoadBanner, YES);
     configuration.colorizeSliderIcons = LGPreferenceBool(domain, kLGKeyColorizeSliderIcons, YES);
@@ -1555,6 +1560,10 @@ static char LGFirstArgumentType(const char *encoding) {
         UIWindow *window = [self controlCenterWindow];
         if (!window) return;
         [self showHUDInWindow:window text:@"LiquidGlas 已加载 ✓"];
+        return;
+    }
+    if (!self.configuration.showPercentage) {
+        [self hideHUD];
         return;
     }
     if (!self.configuration.showFallbackHUD) {

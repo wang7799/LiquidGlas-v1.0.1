@@ -44,6 +44,7 @@ apt-get install liquidglas
 
 | 设置 | Key | 默认 |
 | --- | --- | --- |
+| 音量和亮度百分比总开关 | `showPercentage` | 开 |
 | 音量百分比 | `showVolumePercentage` | 开 |
 | 亮度百分比 | `showBrightnessPercentage` | 开 |
 | 找不到滑条时的保底浮层 | `showFallbackHUD` | 开 |
@@ -92,6 +93,11 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 - 控制中心显示时，即使 SpringBoard 处于 inactive 或低功耗/高温状态，也继续执行必要的滑条发现。
 - 不再过滤非普通级别的窗口，兼容控制中心使用独立浮层窗口的系统版本。
 - 没有控制中心窗口时仍暂停发现，滑条识别完成后停止计时器。
+
+### v1.1.3 百分比总开关
+
+- 在控制中心设置面板增加“显示音量和亮度百分比”开关，默认开启。
+- 关闭后同时隐藏滑条百分比与未识别滑条时的保底浮层；重新开启后恢复显示。
 
 ## 🔄 Troubleshooting
 
