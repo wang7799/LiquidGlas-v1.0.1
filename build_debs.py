@@ -3,7 +3,7 @@
 LiquidGlas v1.0.1 - build roothide (隐根) and rootless (无根) .deb packages.
 
 Payload source: ref_liquidglass27/data (the only compiled binaries in the repo)
-             + extra/ (optional, e.g. CI-built LGPercentageDisplay.dylib + plist)
+             + extra/ (required CI-built universal LGPercentageDisplay.dylib + plist)
 
   roothide : payload paths stay rootful-like (Library/...), Architecture iphoneos-arm64e
   rootless : payload paths gain /var/jb prefix, Architecture iphoneos-arm64
@@ -12,6 +12,7 @@ NOTE: the three original dylibs are roothide builds (they link
 @loader_path/.jbroot/usr/lib/libroothide.dylib). The rootless package is a
 structural conversion only; those binaries are NOT recompiled. The percentage
 overlay in extra/ is compiled separately by .github/workflows/build-percentage.yml.
+The macOS artifact includes arm64 and arm64e; the Linux fallback is arm64-only.
 
 No external tools required: pure Python builds ar + tar + gzip/lzma deb members.
 """
@@ -20,16 +21,17 @@ import hashlib
 import io
 import lzma
 import os
+import struct
 import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "ref_liquidglass27" / "data"
-EXTRA = ROOT / "extra"          # optional add-ons (CI-built percentage dylib + plist)
+EXTRA = ROOT / "extra"          # CI-built percentage dylib + plist
 OUT = ROOT / "release-debs"
 
 PKG = "com.wang7799.liquidglas"
-VERSION = "1.1.6"
+VERSION = "1.1.7"
 NAME = "LiquidGlas"
 MAINTAINER = "wang7799"
 AUTHOR = "wang7799"
@@ -65,6 +67,48 @@ def collect_payload():
                 full = Path(dirpath) / fn
                 collected[full.relative_to(base).as_posix()] = full
     return sorted(collected.items())
+
+
+def macho_architectures(path):
+    data = path.read_bytes()
+    magic = struct.unpack(">I", data[:4])[0]
+    architectures = set()
+    if magic in (0xCAFEBABE, 0xCAFEBABF, 0xBEBAFECA, 0xBFBAFECA):
+        swapped = magic in (0xBEBAFECA, 0xBFBAFECA)
+        is_64 = magic in (0xCAFEBABF, 0xBFBAFECA)
+        endian = "<" if swapped else ">"
+        count = struct.unpack_from(endian + "I", data, 4)[0]
+        entry_size = 32 if is_64 else 20
+        for index in range(count):
+            offset = 8 + index * entry_size
+            cpu_type, cpu_subtype = struct.unpack_from(endian + "II", data, offset)
+            architectures.add((cpu_type, cpu_subtype & 0x00FFFFFF))
+        return architectures
+
+    if magic == 0xCFFAEDFE:
+        cpu_type, cpu_subtype = struct.unpack_from("<II", data, 4)
+    elif magic == 0xFEEDFACF:
+        cpu_type, cpu_subtype = struct.unpack_from(">II", data, 4)
+    else:
+        raise ValueError(f"not a 64-bit Mach-O binary: {path}")
+    architectures.add((cpu_type, cpu_subtype & 0x00FFFFFF))
+    return architectures
+
+
+def validate_percentage_module(files):
+    module = next(
+        (path for rel, path in files if rel.endswith("/LGPercentageDisplay.dylib")),
+        None,
+    )
+    if module is None:
+        raise SystemExit("required payload missing: LGPercentageDisplay.dylib")
+    architectures = macho_architectures(module)
+    required = {(0x0100000C, 0), (0x0100000C, 2)}
+    if not required.issubset(architectures):
+        raise SystemExit(
+            "LGPercentageDisplay.dylib must contain arm64 and arm64e slices; "
+            f"found {sorted(architectures)}"
+        )
 
 
 def make_tar(entries):
@@ -159,6 +203,7 @@ def main():
         raise SystemExit(f"payload not found: {SRC}")
     OUT.mkdir(exist_ok=True)
     files = collect_payload()
+    validate_percentage_module(files)
     print(f"payload: {len(files)} files from {SRC}")
     for scheme in ("roothide", "rootless"):
         path, control, entries = build(scheme, files)

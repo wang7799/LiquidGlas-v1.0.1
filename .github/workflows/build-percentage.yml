@@ -22,19 +22,26 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-path
 
-      - name: Compile arm64 iOS dylib
+      - name: Compile arm64 and arm64e iOS dylib
         run: |
           set -e
-          mkdir -p build
+          mkdir -p build/arm64 build/arm64e
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-          xcrun --sdk iphoneos clang \
-            -fobjc-arc -dynamiclib \
-            -arch arm64 -miphoneos-version-min=15.0 \
-            -isysroot "$SDK" \
-            -framework Foundation -framework UIKit -framework AVFoundation -framework CoreGraphics \
-            -Wno-deprecated-declarations \
-            -o build/LGPercentageDisplay.dylib \
-            LiquidGlas/LGPercentageDisplay.m
+          for ARCH in arm64 arm64e; do
+            xcrun --sdk iphoneos clang \
+              -fobjc-arc -dynamiclib \
+              -arch "$ARCH" -miphoneos-version-min=15.0 \
+              -isysroot "$SDK" \
+              -framework Foundation -framework UIKit -framework AVFoundation -framework CoreGraphics \
+              -Wno-deprecated-declarations \
+              -o "build/$ARCH/LGPercentageDisplay.dylib" \
+              LiquidGlas/LGPercentageDisplay.m
+          done
+          xcrun lipo -create \
+            build/arm64/LGPercentageDisplay.dylib \
+            build/arm64e/LGPercentageDisplay.dylib \
+            -output build/LGPercentageDisplay.dylib
+          xcrun lipo -info build/LGPercentageDisplay.dylib
           file build/LGPercentageDisplay.dylib
           ls -lh build/LGPercentageDisplay.dylib
 
@@ -140,6 +147,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: lg-percentage-dylib-linux
+          name: lg-percentage-dylib-linux-arm64-only
           path: build/
           if-no-files-found: error

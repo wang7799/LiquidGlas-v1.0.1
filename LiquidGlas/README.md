@@ -112,6 +112,11 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 
 - 在 `com.apple.controlcenter` 进程中直接使用可见应用窗口进行百分比发现，不再依赖系统窗口/视图类名；保留 SpringBoard 中的有预算扫描。
 
+### v1.1.7 修复 RootHide 架构兼容
+
+- 百分比模块同时包含 arm64 和 arm64e 架构切片，匹配 RootHide 插件并避免在 arm64e 设备上无法注入。
+- 打包时校验两个架构切片，缺失时停止生成 deb。
+
 ## 🔄 Troubleshooting
 
 ### Effect not appearing?
