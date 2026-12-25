@@ -10,7 +10,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Liquid Glass Effect</string>
+                <string>液态玻璃效果</string>
                 <key>SettingsKey</key>
                 <string>enableLiquidGlass</string>
                 <key>DefaultValue</key>
@@ -22,7 +22,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Volume Percentage (音量百分比)</string>
+                <string>音量百分比</string>
                 <key>SettingsKey</key>
                 <string>showVolumePercentage</string>
                 <key>DefaultValue</key>
@@ -34,7 +34,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Brightness Percentage (亮度百分比)</string>
+                <string>亮度百分比</string>
                 <key>SettingsKey</key>
                 <string>showBrightnessPercentage</string>
                 <key>DefaultValue</key>
@@ -46,7 +46,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Fallback HUD (找不到滑条时)</string>
+                <string>保底浮层（找不到滑条时）</string>
                 <key>SettingsKey</key>
                 <string>showFallbackHUD</string>
                 <key>DefaultValue</key>
@@ -58,7 +58,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Load Banner (注入确认)</string>
+                <string>加载提示（注入确认）</string>
                 <key>SettingsKey</key>
                 <string>showLoadBanner</string>
                 <key>DefaultValue</key>
@@ -70,7 +70,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Percentage Font Size</string>
+                <string>百分比字号</string>
                 <key>SettingsKey</key>
                 <string>percentageFontSize</string>
                 <key>DefaultValue</key>
@@ -88,7 +88,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Glass Opacity</string>
+                <string>玻璃透明度</string>
                 <key>SettingsKey</key>
                 <string>glassOpacity</string>
                 <key>DefaultValue</key>
@@ -106,7 +106,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Glass Blur</string>
+                <string>玻璃模糊度</string>
                 <key>SettingsKey</key>
                 <string>glassBlur</string>
                 <key>DefaultValue</key>
@@ -124,7 +124,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Gloss Level</string>
+                <string>高光强度</string>
                 <key>SettingsKey</key>
                 <string>glossLevel</string>
                 <key>DefaultValue</key>
@@ -142,7 +142,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Corner Radius</string>
+                <string>圆角大小</string>
                 <key>SettingsKey</key>
                 <string>cornerRadius</string>
                 <key>DefaultValue</key>
@@ -160,7 +160,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Color Tint</string>
+                <string>玻璃色调</string>
                 <key>SettingsKey</key>
                 <string>colorTint</string>
                 <key>DefaultValue</key>
@@ -172,7 +172,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Animation Speed</string>
+                <string>动画速度</string>
                 <key>SettingsKey</key>
                 <string>animationSpeed</string>
                 <key>DefaultValue</key>
@@ -190,7 +190,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Colored Slider Icons (彩色图标)</string>
+                <string>彩色滑条图标</string>
                 <key>SettingsKey</key>
                 <string>colorizeSliderIcons</string>
                 <key>DefaultValue</key>
@@ -202,7 +202,7 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Slider Icon Color (图标颜色, 空=系统色)</string>
+                <string>滑条图标颜色（留空使用系统色）</string>
                 <key>SettingsKey</key>
                 <string>sliderIconColor</string>
                 <key>DefaultValue</key>

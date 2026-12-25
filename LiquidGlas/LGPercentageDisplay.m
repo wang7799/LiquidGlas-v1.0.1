@@ -1,5 +1,5 @@
 //
-//  LGPercentageDisplay.m  (v1.0.6)
+//  LGPercentageDisplay.m  (v1.1.1)
 //  LiquidGlas - Control Center volume / brightness percentage + coloured icons
 //
 //  Shape (the full reasoning is in NOTES.md):
@@ -105,7 +105,7 @@ static const char * const kLGBrightnessAccessibilityHints[] = {
     "brightness", "\xe4\xba\xae\xe5\xba\xa6", NULL
 };
 
-static const NSTimeInterval kLGDiscoveryInterval = 1.0;
+static const NSTimeInterval kLGDiscoveryInterval = 2.0;
 static const double kLGConfigThrottle = 0.5;
 static const NSUInteger kLGScanBudget = 1500;
 static const NSInteger kLGMaxAncestorLevels = 6;
@@ -814,6 +814,7 @@ static char LGFirstArgumentType(const char *encoding) {
 - (void)stopDiscoveryTimer;
 - (void)discoveryTick;
 - (BOOL)hasActiveSlider;
+- (BOOL)hasAllSliders;
 - (void)scanForSlidersInRoot:(UIView *)root;
 - (void)showLoadBannerIfNeeded;
 - (void)updateHUD;
@@ -951,6 +952,31 @@ static char LGFirstArgumentType(const char *encoding) {
                        usingBlock:^(NSNotification *note) {
             (void)note;
             [weakSelf stopDiscoveryTimer];
+        }];
+
+    // 低功耗模式或系统进入高温状态时停止发现计时器，减少额外 CPU 和发热。
+    [center addObserverForName:NSProcessInfoThermalStateDidChangeNotification
+                          object:nil queue:mainQueue
+                       usingBlock:^(NSNotification *note) {
+            (void)note;
+            NSProcessInfoThermalState state = [NSProcessInfo processInfo].thermalState;
+            if (state >= NSProcessInfoThermalStateSerious) {
+                [weakSelf stopDiscoveryTimer];
+            } else {
+                [weakSelf startDiscoveryTimer];
+            }
+        }];
+
+    [center addObserverForName:NSProcessInfoPowerStateDidChangeNotification
+                          object:nil queue:mainQueue
+                       usingBlock:^(NSNotification *note) {
+            (void)note;
+            UIApplication *app = [UIApplication sharedApplication];
+            if (app.isLowPowerModeEnabled) {
+                [weakSelf stopDiscoveryTimer];
+            } else {
+                [weakSelf startDiscoveryTimer];
+            }
         }];
 
     // PreferenceLoader writes through cfprefsd. The Darwin notification tells
@@ -1431,13 +1457,17 @@ static char LGFirstArgumentType(const char *encoding) {
 // slider has been registered; after that the swizzle does all the work.
 - (void)discoveryTick {
     // Heat/battery guard: skip the tick entirely when the app is not in
-    // the foreground, or in Low Power Mode without an active Control Center.
+    // the foreground. Serious or critical thermal state also disables discovery.
     UIApplication *app = [UIApplication sharedApplication];
-    if (app.applicationState != UIApplicationStateActive || app.isLowPowerModeEnabled) {
-        if (![self controlCenterWindow]) {
-            [self stopDiscoveryTimer];
-            return;
-        }
+    if (app.applicationState != UIApplicationStateActive) {
+        [self stopDiscoveryTimer];
+        return;
+    }
+    NSProcessInfoThermalState thermalState = [NSProcessInfo processInfo].thermalState;
+    if (app.isLowPowerModeEnabled ||
+        thermalState >= NSProcessInfoThermalStateSerious) {
+        [self stopDiscoveryTimer];
+        return;
     }
     [self installSliderHooksIfNeeded];
     UIWindow *window = [self controlCenterWindow];
@@ -1461,6 +1491,12 @@ static char LGFirstArgumentType(const char *encoding) {
         [self scanForSlidersInRoot:root];
     }
     [self updateHUD];
+
+    // Slider callbacks already receive value and layout changes, so discovery
+    // is unnecessary once both controls have been registered.
+    if ([self hasAllSliders]) {
+        [self stopDiscoveryTimer];
+    }
 }
 
 - (BOOL)hasActiveSlider {
@@ -1468,6 +1504,22 @@ static char LGFirstArgumentType(const char *encoding) {
         if (state.descriptor) return YES;
     }
     return NO;
+}
+
+- (BOOL)hasAllSliders {
+    NSUInteger registeredKinds = 0;
+    NSArray<LGSliderDescriptor *> *descriptors = LGSliderDescriptorTable();
+    for (LGSliderDescriptor *descriptor in descriptors) {
+        BOOL registered = NO;
+        for (LGSliderState *state in [_states objectEnumerator]) {
+            if (state.descriptor == descriptor) {
+                registered = YES;
+                break;
+            }
+        }
+        if (registered) registeredKinds++;
+    }
+    return registeredKinds == descriptors.count;
 }
 
 // The fallback discovery path: a bounded, breadth limited scan that only runs

@@ -24,12 +24,12 @@ apt-get install liquidglas
 
 | Setting | Description | Default Range |
 |---------|-------------|---------------|
-| Enable Liquid Glass | Turn on/off the glass effect | ON / OFF |
-| Glass Opacity | Control transparency level | 0 - 100% |
-| Glass Blur | Background blur intensity | 0 - 50px |
-| Gloss Level | Reflection/glossy finish | 0 - 100% |
-| Corner Radius | Rounded corner size | 0 - 100px |
-| Color Tint | Custom glass color | #2563eb (Blue) |
+| 启用液态玻璃效果 | 开启或关闭玻璃效果 | 开 / 关 |
+| 玻璃透明度 | 控制透明度 | 0 - 100% |
+| 玻璃模糊度 | 控制背景模糊强度 | 0 - 50px |
+| 高光强度 | 控制玻璃表面反射强度 | 0 - 100% |
+| 圆角大小 | 调整控制中心面板圆角 | 0 - 100px |
+| 玻璃色调 | 设置玻璃自定义颜色 | #2563eb（蓝色） |
 
 ## 🔢 音量 / 亮度百分比显示
 
@@ -79,6 +79,13 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 - 领域模型：`LGSliderDescriptor` 表 + `LGPercentageController` 单一状态所有者（NSMapTable），新增第三种滑条只需加一行表项和一个设置单元。
 
 新增设置：`colorizeSliderIcons`（默认开）、`sliderIconColor`（`#RRGGBB`，留空则用系统绿/蓝）。日志 `[LiquidGlas]`。
+
+### v1.1.1 降低发热与中文界面
+
+- 设置面板中的主要选项已统一为中文。
+- 滑条识别完成后停止发现心跳；后续数值变化由系统通知和滑条事件驱动。
+- 低功耗模式或设备进入严重/危急温度状态时暂停发现计时器。
+- 发现心跳由 1 秒调整为 2 秒，在未识别到滑条时仍只执行有预算的轻量扫描。
 
 ## 🔄 Troubleshooting
 

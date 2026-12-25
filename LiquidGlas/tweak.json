@@ -3,10 +3,10 @@
   "name": "LiquidGlas",
   "shortName": "LiquidGlas",
   "author": "LQTG",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "builds": "latest",
   "type": "tweak",
-  "description": "Beautiful liquid glass effect for iOS Control Center with customizable appearance settings.",
+  "description": "为 iOS 控制中心提供可自定义的液态玻璃效果、音量和亮度百分比。",
   "tags": ["controlcenter", "glass", "liquid", "aesthetic", "visual"],
   "category": "visual-effects",
   "rootless": true,
@@ -24,14 +24,14 @@
     {
       "key": "enableLiquidGlass",
       "type": "boolean",
-      "title": "Enable Liquid Glass Effect",
-      "description": "Turn on the liquid glass effect for Control Center"
+      "title": "启用液态玻璃效果",
+      "description": "开启或关闭控制中心的液态玻璃效果"
     },
     {
       "key": "glassOpacity",
       "type": "float",
-      "title": "Glass Opacity",
-      "description": "Adjust the opacity of the glass layer",
+      "title": "玻璃透明度",
+      "description": "调整玻璃图层的透明度",
       "min": 0,
       "max": 100,
       "default": 85
@@ -39,8 +39,8 @@
     {
       "key": "glassBlur",
       "type": "float",
-      "title": "Glass Blur Amount",
-      "description": "Blur intensity of the background",
+      "title": "玻璃模糊度",
+      "description": "调整背景模糊强度",
       "min": 0,
       "max": 50,
       "default": 15.0
@@ -48,8 +48,8 @@
     {
       "key": "glossLevel",
       "type": "float",
-      "title": "Gloss Reflection",
-      "description": "Reflection intensity on the glass surface",
+      "title": "高光强度",
+      "description": "调整玻璃表面的高光反射强度",
       "min": 0,
       "max": 100,
       "default": 50
@@ -57,8 +57,8 @@
     {
       "key": "cornerRadius",
       "type": "float",
-      "title": "Corner Radius",
-      "description": "Roundness of the control center panel",
+      "title": "圆角大小",
+      "description": "调整控制中心面板的圆角",
       "min": 0,
       "max": 100,
       "default": 25.0
@@ -66,43 +66,43 @@
     {
       "key": "colorTint",
       "type": "string",
-      "title": "Color Tint",
-      "description": "Custom color tint for the glass effect (hex)",
+      "title": "玻璃色调",
+      "description": "设置玻璃效果的自定义十六进制颜色",
       "default": "#2563eb"
     },
     {
       "key": "showVolumePercentage",
       "type": "boolean",
-      "title": "Volume Percentage",
-      "description": "Show live volume percentage on the Control Center volume slider",
+      "title": "音量百分比",
+      "description": "在控制中心音量滑条上实时显示百分比",
       "default": true
     },
     {
       "key": "showBrightnessPercentage",
       "type": "boolean",
-      "title": "Brightness Percentage",
-      "description": "Show live brightness percentage on the Control Center brightness slider",
+      "title": "亮度百分比",
+      "description": "在控制中心亮度滑条上实时显示百分比",
       "default": true
     },
     {
       "key": "showFallbackHUD",
       "type": "boolean",
-      "title": "Fallback HUD",
-      "description": "Show a brief percentage overlay when the Control Center slider cannot be found",
+      "title": "保底浮层",
+      "description": "无法识别滑条时显示音量和亮度百分比浮层",
       "default": true
     },
     {
       "key": "showLoadBanner",
       "type": "boolean",
-      "title": "Load Banner",
-      "description": "Show a one-time banner after respring to confirm the tweak was injected",
+      "title": "加载提示",
+      "description": "注入成功后显示一次确认横幅",
       "default": true
     },
     {
       "key": "percentageFontSize",
       "type": "float",
-      "title": "Percentage Font Size",
-      "description": "Font size of the percentage label",
+      "title": "百分比字号",
+      "description": "调整百分比文字大小",
       "min": 9,
       "max": 24,
       "default": 12
@@ -110,15 +110,15 @@
     {
       "key": "colorizeSliderIcons",
       "type": "boolean",
-      "title": "Colored Slider Icons",
-      "description": "Tint the volume and brightness glyphs instead of leaving them white",
+      "title": "彩色滑条图标",
+      "description": "为音量和亮度图标着色",
       "default": true
     },
     {
       "key": "sliderIconColor",
       "type": "string",
-      "title": "Slider Icon Color",
-      "description": "Optional #RRGGBB override for both glyphs; empty uses system colors",
+      "title": "滑条图标颜色",
+      "description": "可选的 #RRGGBB 两种图标颜色；留空使用系统颜色",
       "default": ""
     }
   ],
