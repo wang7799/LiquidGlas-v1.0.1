@@ -214,14 +214,39 @@
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>滑条图标颜色（留空使用系统色）</string>
+                <string>旧版统一图标颜色</string>
                 <key>SettingsKey</key>
                 <string>sliderIconColor</string>
                 <key>DefaultValue</key>
                 <string></string>
                 <key>CellClass</key>
                 <string>BSSettingsStringCell</string>
-            </dict>        </array>
+            </dict>
+            <dict>
+                <key>Type</key>
+                <string>BSSettingsCell</string>
+                <key>Title</key>
+                <string>音量图标颜色（#RRGGBB）</string>
+                <key>SettingsKey</key>
+                <string>volumeIconColor</string>
+                <key>DefaultValue</key>
+                <string>#007AFF</string>
+                <key>CellClass</key>
+                <string>BSSettingsStringCell</string>
+            </dict>
+            <dict>
+                <key>Type</key>
+                <string>BSSettingsCell</string>
+                <key>Title</key>
+                <string>亮度图标颜色（#RRGGBB）</string>
+                <key>SettingsKey</key>
+                <string>brightnessIconColor</string>
+                <key>DefaultValue</key>
+                <string>#FF3B30</string>
+                <key>CellClass</key>
+                <string>BSSettingsStringCell</string>
+            </dict>
+        </array>
     </dict>
 </dict>
 </plist>

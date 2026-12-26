@@ -69,6 +69,8 @@ static NSString * const kLGKeyPercentageFontSize = @"percentageFontSize";
 // Preference keys added in v1.0.6. The panel is the only writer.
 static NSString * const kLGKeyColorizeSliderIcons = @"colorizeSliderIcons";
 static NSString * const kLGKeySliderIconColor = @"sliderIconColor";
+static NSString * const kLGKeyVolumeIconColor = @"volumeIconColor";
+static NSString * const kLGKeyBrightnessIconColor = @"brightnessIconColor";
 
 #define LGLog(fmt, ...) NSLog((@"[LiquidGlas] " fmt), ##__VA_ARGS__)
 
@@ -313,6 +315,8 @@ static NSArray<LGSliderDescriptor *> *LGSliderDescriptorTable(void) {
 @property (nonatomic, assign) BOOL colorizeSliderIcons;
 @property (nonatomic, assign) CGFloat percentageFontSize;
 @property (nonatomic, strong) UIColor *iconColorOverride;
+@property (nonatomic, strong) UIColor *volumeIconColorOverride;
+@property (nonatomic, strong) UIColor *brightnessIconColorOverride;
 
 - (BOOL)percentageEnabledForDescriptor:(LGSliderDescriptor *)descriptor;
 
@@ -379,7 +383,7 @@ static UIColor *LGColorFromHex(NSString *text) {
     if (hex.length != 6 && hex.length != 8) return nil;
     unsigned long long raw = 0;
     NSScanner *scanner = [NSScanner scannerWithString:hex];
-    if (![scanner scanHexLongLong:&raw]) return nil;
+    if (![scanner scanHexLongLong:&raw] || !scanner.isAtEnd) return nil;
     CGFloat red, green, blue, alpha;
     if (hex.length == 8) {
         red = (CGFloat)((raw >> 24) & 0xFF) / 255.0;
@@ -933,6 +937,10 @@ static char LGFirstArgumentType(const char *encoding) {
     configuration.percentageFontSize = (fontSize >= 9.0 && fontSize <= 24.0) ? fontSize : 12.0;
     configuration.iconColorOverride = LGColorFromHex(LGPreferenceString(domain,
                                                                         kLGKeySliderIconColor, @""));
+    configuration.volumeIconColorOverride = LGColorFromHex(
+        LGPreferenceString(domain, kLGKeyVolumeIconColor, @""));
+    configuration.brightnessIconColorOverride = LGColorFromHex(
+        LGPreferenceString(domain, kLGKeyBrightnessIconColor, @""));
     self.configuration = configuration;
 
     for (LGSliderState *state in [_states objectEnumerator]) {
@@ -1301,9 +1309,9 @@ static char LGFirstArgumentType(const char *encoding) {
     LGSliderDescriptor *descriptor = state.descriptor;
     if (!descriptor) return;
 
+    [self applyIconTint:state color:[self iconColorForDescriptor:descriptor]];
     if (![self.configuration percentageEnabledForDescriptor:descriptor]) {
         state.label.hidden = YES;
-        [self applyIconTint:state color:nil];
         return;
     }
 
@@ -1335,7 +1343,6 @@ static char LGFirstArgumentType(const char *encoding) {
         state.renderedPercent = percent;
     }
     [self layoutLabelForState:state];
-    [self applyIconTint:state color:[self iconColorForDescriptor:descriptor]];
 }
 
 // Resolves the value that is printed.
@@ -1481,6 +1488,10 @@ static char LGFirstArgumentType(const char *encoding) {
 
 - (UIColor *)iconColorForDescriptor:(LGSliderDescriptor *)descriptor {
     if (!self.configuration.colorizeSliderIcons) return nil;
+    UIColor *specificOverride = descriptor.kind == LGSliderKindVolume
+        ? self.configuration.volumeIconColorOverride
+        : self.configuration.brightnessIconColorOverride;
+    if (specificOverride) return specificOverride;
     UIColor *override = self.configuration.iconColorOverride;
     if (override) return override;
     return descriptor.iconColor;

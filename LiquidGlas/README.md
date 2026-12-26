@@ -49,8 +49,12 @@ apt-get install liquidglas
 | 亮度百分比 | `showBrightnessPercentage` | 开 |
 | 找不到滑条时的保底浮层 | `showFallbackHUD` | 开 |
 | 百分比字号 | `percentageFontSize` | 12 (9~24) |
+| 音量图标颜色 | `volumeIconColor` | `#007AFF` |
+| 亮度图标颜色 | `brightnessIconColor` | `#FF3B30` |
 
 > 百分比模块由 macOS CI 编译。推送源码后，`.github/workflows/build-percentage.yml` 会将 universal dylib 合入 payload 并产出 deb 构建产物；不要用仓库里旧的 `extra/` 模块发布新功能。
+>
+> 图标颜色独立于百分比开关；可输入 `#RRGGBB`。旧的 `sliderIconColor` 仍兼容，只有在未单独设置颜色时才作为统一回退色。
 
 ### v1.0.3 修复：百分比不显示
 
@@ -79,7 +83,7 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 - **彩色图标**：`LGGlyphScore` 在滑条子树里定位 glyph，`colorizeSliderIcons` 控制染色，私有颜色 setter 全部 `respondsToSelector` + `@try` 保护；`UIView + masksToBounds` 的填充层被排除，轨道/填充永不上色，避免鬼影描边。
 - 领域模型：`LGSliderDescriptor` 表 + `LGPercentageController` 单一状态所有者（NSMapTable），新增第三种滑条只需加一行表项和一个设置单元。
 
-新增设置：`colorizeSliderIcons`（默认开）、`sliderIconColor`（`#RRGGBB`，留空则用系统绿/蓝）。日志 `[LiquidGlas]`。
+新增设置：`colorizeSliderIcons`（默认开）和旧版统一颜色 `sliderIconColor`。v1.2.3 起可分别设置 `volumeIconColor`、`brightnessIconColor`；未设置单独颜色时仍兼容旧的统一颜色。日志 `[LiquidGlas]`。
 
 ### v1.1.1 降低发热与中文界面
 
@@ -144,6 +148,13 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 
 - 将连续圆角和裁切应用到弹性音量 HUD 容器，让原有底色、填充和材质都遵循相同圆角。
 - 优先选择符合音量条尺寸的最小弹性容器，避免影响更大的父视图。
+
+### v1.2.3 图标独立配色与稳定材质默认值
+
+- 增加音量、亮度图标独立十六进制颜色设置；原有统一颜色设置继续兼容，单独颜色优先。
+- 图标配色不再依赖百分比总开关，关闭数字后仍保留图标颜色。
+- Clear 模式默认改为质量 0.70、折射 0.90、模糊 0.75、高光 0.35，减少运动场景边缘闪烁并降低渲染负担；不覆盖已有保存设置。
+- LiquidGlass27 核心渲染器为预编译组件，本版本通过安全默认参数缓解闪烁，不能替代对渲染器本身的帧同步修复。
 
 ## 🔄 Troubleshooting
 
