@@ -50,7 +50,7 @@ apt-get install liquidglas
 | 找不到滑条时的保底浮层 | `showFallbackHUD` | 开 |
 | 百分比字号 | `percentageFontSize` | 12 (9~24) |
 | 音量图标颜色 | `volumeIconColor` | `#007AFF` |
-| 亮度图标颜色 | `brightnessIconColor` | `#FF3B30` |
+| 亮度图标颜色 | `brightnessIconColor` | `#FFD60A` |
 
 > 百分比模块由 macOS CI 编译。推送源码后，`.github/workflows/build-percentage.yml` 会将 universal dylib 合入 payload 并产出 deb 构建产物；不要用仓库里旧的 `extra/` 模块发布新功能。
 >
@@ -155,6 +155,11 @@ v1.0.2~1.0.5 的代码其实**从未在正确的进程里执行**：filter plist
 - 图标配色不再依赖百分比总开关，关闭数字后仍保留图标颜色。
 - Clear 模式默认改为质量 0.70、折射 0.90、模糊 0.75、高光 0.35，减少运动场景边缘闪烁并降低渲染负担；不覆盖已有保存设置。
 - LiquidGlass27 核心渲染器为预编译组件，本版本通过安全默认参数缓解闪烁，不能替代对渲染器本身的帧同步修复。
+
+### v1.2.4 亮度图标黄色默认配色
+
+- 音量图标默认蓝色（`#007AFF`），亮度图标默认黄色（`#FFD60A`）。
+- 新默认值不覆盖已保存的颜色；需要时可在偏好设置中手动修改亮度颜色。
 
 ## 🔄 Troubleshooting
 

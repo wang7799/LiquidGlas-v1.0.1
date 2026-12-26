@@ -242,7 +242,7 @@
                 <key>SettingsKey</key>
                 <string>brightnessIconColor</string>
                 <key>DefaultValue</key>
-                <string>#FF3B30</string>
+                <string>#FFD60A</string>
                 <key>CellClass</key>
                 <string>BSSettingsStringCell</string>
             </dict>

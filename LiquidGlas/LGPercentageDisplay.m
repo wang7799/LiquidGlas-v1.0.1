@@ -248,7 +248,7 @@ static NSArray<LGSliderDescriptor *> *LGSliderDescriptorTable(void) {
                                           classHints:kLGBrightnessClassHints
                                   accessibilityHints:kLGBrightnessAccessibilityHints
                                          valueReader:LGReadScreenBrightness
-                                            iconColor:[UIColor systemRedColor]
+                                            iconColor:[UIColor systemYellowColor]
                                        percentageKey:kLGKeyShowBrightnessPercentage
                         percentageEnabledByDefault:YES];
         table = @[volume, brightness];
