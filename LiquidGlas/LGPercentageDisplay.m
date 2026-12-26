@@ -267,6 +267,7 @@ static NSArray<LGSliderDescriptor *> *LGSliderDescriptorTable(void) {
 @property (nonatomic, strong) UILabel *label;
 @property (nonatomic, weak) UIImageView *glyph;
 @property (nonatomic, strong) UIImage *originalGlyphImage;
+@property (nonatomic, strong) UIImage *appliedGlyphImage;
 @property (nonatomic, strong) UIColor *originalGlyphTint;
 @property (nonatomic, strong) UIColor *appliedTint;
 @property (nonatomic, assign) NSInteger renderedPercent;
@@ -529,38 +530,41 @@ static UIImageView *LGFindGlyphImageView(UIView *slider) {
     // a view that is named like a glyph, or a symbol image, is accepted there,
     // so an unrelated module icon is never coloured.
     UIView *parent = slider.superview;
-    if (!parent) return nil;
-    NSMutableArray<UIImageView *> *siblings = [NSMutableArray array];
-    LGCollectImageViews(parent, 2, siblings);
-    UIImageView *fallback = nil;
-    UIImageView *nearbyFallback = nil;
-    CGFloat nearbyDistance = CGFLOAT_MAX;
-    CGRect sliderFrame = [slider convertRect:slider.bounds toView:parent];
-    for (UIImageView *candidate in siblings) {
-        const char *name = class_getName([candidate class]);
-        BOOL named = name && (strcasestr(name, "Glyph") != NULL ||
-                              strcasestr(name, "Icon") != NULL);
-        CGFloat side = MAX(CGRectGetWidth(candidate.bounds), CGRectGetHeight(candidate.bounds));
-        if (side < 12.0 || side > 48.0) continue;
-        if (named) return candidate;
-        if (LGImageIsSymbol(candidate.image)) {
-            if (!fallback) fallback = candidate;
-            continue;
-        }
+    for (NSInteger level = 0; parent && level < 3; level++, parent = parent.superview) {
+        NSMutableArray<UIImageView *> *siblings = [NSMutableArray array];
+        LGCollectImageViews(parent, 2, siblings);
+        UIImageView *fallback = nil;
+        UIImageView *nearbyFallback = nil;
+        CGFloat nearbyDistance = CGFLOAT_MAX;
+        CGRect sliderFrame = [slider convertRect:slider.bounds toView:parent];
+        for (UIImageView *candidate in siblings) {
+            const char *name = class_getName([candidate class]);
+            BOOL named = name && (strcasestr(name, "Glyph") != NULL ||
+                                  strcasestr(name, "Icon") != NULL);
+            CGFloat side = MAX(CGRectGetWidth(candidate.bounds), CGRectGetHeight(candidate.bounds));
+            if (side < 12.0 || side > 48.0) continue;
 
-        CGRect candidateFrame = [candidate convertRect:candidate.bounds toView:parent];
-        CGFloat xDistance = fabs(CGRectGetMidX(candidateFrame) - CGRectGetMidX(sliderFrame));
-        CGFloat yDistance = fabs(CGRectGetMidY(candidateFrame) - CGRectGetMidY(sliderFrame));
-        CGFloat maxXDistance = MAX(20.0, MIN(44.0, CGRectGetWidth(sliderFrame) * 0.35));
-        CGFloat maxYDistance = MAX(36.0, MIN(72.0, CGRectGetHeight(sliderFrame) * 0.20));
-        if (xDistance > maxXDistance || yDistance > maxYDistance) continue;
-        CGFloat distance = xDistance + yDistance * 0.5;
-        if (distance < nearbyDistance) {
-            nearbyDistance = distance;
-            nearbyFallback = candidate;
+            CGRect candidateFrame = [candidate convertRect:candidate.bounds toView:parent];
+            CGFloat xDistance = fabs(CGRectGetMidX(candidateFrame) - CGRectGetMidX(sliderFrame));
+            CGFloat yDistance = fabs(CGRectGetMidY(candidateFrame) - CGRectGetMidY(sliderFrame));
+            CGFloat maxXDistance = MAX(20.0, MIN(44.0, CGRectGetWidth(sliderFrame) * 0.35));
+            CGFloat maxYDistance = MAX(48.0, MIN(120.0, CGRectGetHeight(sliderFrame) * 0.45));
+            if (xDistance > maxXDistance || yDistance > maxYDistance) continue;
+            if (named) return candidate;
+            if (LGImageIsSymbol(candidate.image)) {
+                if (!fallback) fallback = candidate;
+                continue;
+            }
+
+            CGFloat distance = xDistance + yDistance * 0.5;
+            if (distance < nearbyDistance) {
+                nearbyDistance = distance;
+                nearbyFallback = candidate;
+            }
         }
+        if (fallback || nearbyFallback) return fallback ?: nearbyFallback;
     }
-    return fallback ?: nearbyFallback;
+    return nil;
 }
 
 static BOOL LGViewIsDescendantOf(UIView *view, UIView *ancestor) {
@@ -783,6 +787,16 @@ static LGPrivateReading LGReadPrivateSlider(UIView *slider) {
     return reading;
 }
 
+static CGFloat LGNormalizeSliderEventValue(UIView *slider, double value) {
+    if (!isfinite(value) || value < 0.0 || value > 100.0) return -1.0;
+    LGScaleHint hint = LGScaleHintForSlider(slider);
+    if (hint == LGScaleHintUnknown) {
+        hint = value > 1.0 ? LGScaleHintPercent : LGScaleHintUnit;
+    }
+    if (hint == LGScaleHintUnit) return value <= 1.0 ? (CGFloat)value : -1.0;
+    return (CGFloat)(value / 100.0);
+}
+
 static NSInteger LGPercentFromNormalizedValue(CGFloat value) {
     double scaled = (double)value * 100.0;
     if (!isfinite(scaled)) return 0;
@@ -821,6 +835,7 @@ static char LGFirstArgumentType(const char *encoding) {
 
 - (void)start;
 - (void)handleSliderEvent:(UIView *)slider;
+- (void)handleSliderEvent:(UIView *)slider rawValue:(double)value;
 - (void)handleSystemValueChange;
 - (void)handleSystemVolumeChange;
 - (void)handleSystemVolumeChangeWithValue:(CGFloat)value;
@@ -839,6 +854,8 @@ static char LGFirstArgumentType(const char *encoding) {
 - (LGSliderDescriptor *)descriptorByValue:(UIView *)slider;
 - (BOOL)isEligibleSlider:(UIView *)slider;
 - (void)applyState:(LGSliderState *)state force:(BOOL)force;
+- (void)applyState:(LGSliderState *)state force:(BOOL)force
+   normalizedValue:(CGFloat)normalizedValue;
 - (CGFloat)resolvedValueForState:(LGSliderState *)state
                              raw:(LGPrivateReading)reading
                      publicValue:(CGFloat)publicValue;
@@ -1105,6 +1122,10 @@ static char LGFirstArgumentType(const char *encoding) {
 #pragma mark Slider events
 
 - (void)handleSliderEvent:(UIView *)slider {
+    [self handleSliderEvent:slider rawValue:-1.0];
+}
+
+- (void)handleSliderEvent:(UIView *)slider rawValue:(double)rawValue {
     if (![slider isKindOfClass:[UIView class]]) return;
     if (LGHasElasticAncestor(slider)) {
         [self handleSideVolumeHUDSliderEvent:slider];
@@ -1129,7 +1150,13 @@ static char LGFirstArgumentType(const char *encoding) {
               state.descriptor.kind == LGSliderKindVolume ? @"volume" : @"brightness",
               NSStringFromClass([slider class]));
     }
-    [self applyState:state force:NO];
+    CGFloat normalizedValue = LGNormalizeSliderEventValue(slider, rawValue);
+    if (normalizedValue >= 0.0) {
+        state.lastNormalizedValue = normalizedValue;
+        state.preferPrivateValue = YES;
+    }
+    [self applyState:state force:(normalizedValue >= 0.0)
+     normalizedValue:normalizedValue];
 }
 
 - (void)handleSideVolumeHUDSliderEvent:(UIView *)slider {
@@ -1321,6 +1348,11 @@ static char LGFirstArgumentType(const char *encoding) {
 // Renders one slider. The `force` flag bypasses the read throttle, which is
 // what the system value notification needs.
 - (void)applyState:(LGSliderState *)state force:(BOOL)force {
+    [self applyState:state force:force normalizedValue:-1.0];
+}
+
+- (void)applyState:(LGSliderState *)state force:(BOOL)force
+   normalizedValue:(CGFloat)normalizedValue {
     UIView *slider = state.slider;
     if (!slider) return;
     LGSliderDescriptor *descriptor = state.descriptor;
@@ -1341,12 +1373,15 @@ static char LGFirstArgumentType(const char *encoding) {
     }
     state.lastValueRead = now;
 
-    LGValueReader reader = descriptor.valueReader;
-    CGFloat publicValue = reader();
-    LGPrivateReading reading = LGReadPrivateSlider(slider);
-    CGFloat value = [self resolvedValueForState:state
-                                          raw:reading
-                                  publicValue:publicValue];
+    CGFloat value = normalizedValue;
+    if (value < 0.0 || value > 1.0) {
+        LGValueReader reader = descriptor.valueReader;
+        CGFloat publicValue = reader();
+        LGPrivateReading reading = LGReadPrivateSlider(slider);
+        value = [self resolvedValueForState:state
+                                       raw:reading
+                               publicValue:publicValue];
+    }
     if (value < 0.0) {
         state.label.hidden = YES;
         return;
@@ -1519,7 +1554,9 @@ static char LGFirstArgumentType(const char *encoding) {
     UIImageView *glyph = [self glyphForState:state];
     if (!glyph) {
         if (!color) {
+            state.tintApplied = NO;
             state.appliedTint = nil;
+            state.appliedGlyphImage = nil;
             return;
         }
         if (state.appliedTint && [state.appliedTint isEqual:color]) return;
@@ -1533,11 +1570,18 @@ static char LGFirstArgumentType(const char *encoding) {
         glyph.tintColor = state.originalGlyphTint;
         state.tintApplied = NO;
         state.appliedTint = nil;
+        state.appliedGlyphImage = nil;
         return;
     }
-    if (state.tintApplied && state.appliedTint && [state.appliedTint isEqual:color]) return;
+    if (state.tintApplied && state.appliedTint &&
+        [state.appliedTint isEqual:color] &&
+        state.appliedGlyphImage == glyph.image &&
+        (glyph.image.renderingMode != UIImageRenderingModeAlwaysTemplate ||
+         [glyph.tintColor isEqual:color])) {
+        return;
+    }
 
-    if (!state.tintApplied) {
+    if (!state.tintApplied || state.appliedGlyphImage != glyph.image) {
         state.originalGlyphImage = glyph.image;
         state.originalGlyphTint = glyph.tintColor;
         state.tintApplied = YES;
@@ -1559,6 +1603,7 @@ static char LGFirstArgumentType(const char *encoding) {
         if (templateReady) {
             glyph.tintColor = color;
             state.appliedTint = color;
+            state.appliedGlyphImage = glyph.image;
             [self applyPrivateGlyphColor:state.slider color:color];
             return;
         }
@@ -1568,6 +1613,7 @@ static char LGFirstArgumentType(const char *encoding) {
     // the last resort; they exist on the Control Center sliders.
     [self applyPrivateGlyphColor:state.slider color:color];
     state.appliedTint = color;
+    state.appliedGlyphImage = glyph.image;
 }
 
 - (void)applyPrivateGlyphColor:(id)target color:(UIColor *)color {
@@ -2052,7 +2098,8 @@ static void LGSliderSetValueFloat(id self, SEL _cmd, float value) {
         ((void (*)(id, SEL, float))LGOrigSetValueFloat)(self, _cmd, value);
     }
     @try {
-        [[LGPercentageController sharedController] handleSliderEvent:(UIView *)self];
+        [[LGPercentageController sharedController] handleSliderEvent:(UIView *)self
+                                                            rawValue:value];
     } @catch (__unused NSException *exception) {
     }
 }
@@ -2062,7 +2109,8 @@ static void LGSliderSetValueDouble(id self, SEL _cmd, double value) {
         ((void (*)(id, SEL, double))LGOrigSetValueDouble)(self, _cmd, value);
     }
     @try {
-        [[LGPercentageController sharedController] handleSliderEvent:(UIView *)self];
+        [[LGPercentageController sharedController] handleSliderEvent:(UIView *)self
+                                                            rawValue:value];
     } @catch (__unused NSException *exception) {
     }
 }
