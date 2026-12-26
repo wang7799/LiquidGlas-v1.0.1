@@ -3,7 +3,7 @@
   "name": "LiquidGlas",
   "shortName": "LiquidGlas",
   "author": "LQTG",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "builds": "latest",
   "type": "tweak",
   "description": "为 iOS 控制中心提供可自定义的液态玻璃效果、音量和亮度百分比。",

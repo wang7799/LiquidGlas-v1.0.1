@@ -31,7 +31,7 @@ EXTRA = ROOT / "extra"          # CI-built percentage dylib + plist
 OUT = ROOT / "release-debs"
 
 PKG = "com.wang7799.liquidglas"
-VERSION = "1.2.4"
+VERSION = "1.2.5"
 NAME = "LiquidGlas"
 MAINTAINER = "wang7799"
 AUTHOR = "wang7799"

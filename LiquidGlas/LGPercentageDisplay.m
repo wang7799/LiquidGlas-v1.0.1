@@ -490,8 +490,8 @@ static BOOL LGImageIsSymbol(UIImage *image) {
     }
 }
 
-// How good a candidate is as "the glyph". A symbol or a template image wins;
-// the class name and the size break the tie.
+// Prefer symbols and templates, but also recognize the small raster icons
+// used by older Control Center sliders.
 static NSInteger LGGlyphScore(UIImageView *imageView) {
     UIImage *image = imageView.image;
     if (!image) return -1;
@@ -503,7 +503,7 @@ static NSInteger LGGlyphScore(UIImageView *imageView) {
         score += 2;
     }
     CGFloat side = MAX(CGRectGetWidth(imageView.bounds), CGRectGetHeight(imageView.bounds));
-    if (side > 0.0 && side <= 44.0) score += 1;
+    if (side > 0.0 && side <= 44.0) score += 3;
     if (side > 72.0) score -= 3;
     return score;
 }
@@ -533,17 +533,34 @@ static UIImageView *LGFindGlyphImageView(UIView *slider) {
     NSMutableArray<UIImageView *> *siblings = [NSMutableArray array];
     LGCollectImageViews(parent, 2, siblings);
     UIImageView *fallback = nil;
+    UIImageView *nearbyFallback = nil;
+    CGFloat nearbyDistance = CGFLOAT_MAX;
+    CGRect sliderFrame = [slider convertRect:slider.bounds toView:parent];
     for (UIImageView *candidate in siblings) {
         const char *name = class_getName([candidate class]);
         BOOL named = name && (strcasestr(name, "Glyph") != NULL ||
                               strcasestr(name, "Icon") != NULL);
-        if (!named && !LGImageIsSymbol(candidate.image)) continue;
         CGFloat side = MAX(CGRectGetWidth(candidate.bounds), CGRectGetHeight(candidate.bounds));
-        if (side > 48.0) continue;
+        if (side < 12.0 || side > 48.0) continue;
         if (named) return candidate;
-        if (!fallback) fallback = candidate;
+        if (LGImageIsSymbol(candidate.image)) {
+            if (!fallback) fallback = candidate;
+            continue;
+        }
+
+        CGRect candidateFrame = [candidate convertRect:candidate.bounds toView:parent];
+        CGFloat xDistance = fabs(CGRectGetMidX(candidateFrame) - CGRectGetMidX(sliderFrame));
+        CGFloat yDistance = fabs(CGRectGetMidY(candidateFrame) - CGRectGetMidY(sliderFrame));
+        CGFloat maxXDistance = MAX(20.0, MIN(44.0, CGRectGetWidth(sliderFrame) * 0.35));
+        CGFloat maxYDistance = MAX(36.0, MIN(72.0, CGRectGetHeight(sliderFrame) * 0.20));
+        if (xDistance > maxXDistance || yDistance > maxYDistance) continue;
+        CGFloat distance = xDistance + yDistance * 0.5;
+        if (distance < nearbyDistance) {
+            nearbyDistance = distance;
+            nearbyFallback = candidate;
+        }
     }
-    return fallback;
+    return fallback ?: nearbyFallback;
 }
 
 static BOOL LGViewIsDescendantOf(UIView *view, UIView *ancestor) {
@@ -1500,7 +1517,16 @@ static char LGFirstArgumentType(const char *encoding) {
 // Tints the glyph only. The track and the fill are never touched.
 - (void)applyIconTint:(LGSliderState *)state color:(UIColor *)color {
     UIImageView *glyph = [self glyphForState:state];
-    if (!glyph) return;
+    if (!glyph) {
+        if (!color) {
+            state.appliedTint = nil;
+            return;
+        }
+        if (state.appliedTint && [state.appliedTint isEqual:color]) return;
+        [self applyPrivateGlyphColor:state.slider color:color];
+        state.appliedTint = color;
+        return;
+    }
     if (!color) {
         if (!state.tintApplied) return;
         glyph.image = state.originalGlyphImage;
@@ -1520,9 +1546,13 @@ static char LGFirstArgumentType(const char *encoding) {
     UIImage *image = glyph.image;
     if (image) {
         BOOL templateReady = (image.renderingMode == UIImageRenderingModeAlwaysTemplate);
-        if (!templateReady && (LGImageIsSymbol(image) || LGImageIsMonochrome(image))) {
+        CGFloat side = MAX(CGRectGetWidth(glyph.bounds), CGRectGetHeight(glyph.bounds));
+        BOOL iconSized = side > 0.0 && side <= 44.0;
+        if (!templateReady &&
+            (LGImageIsSymbol(image) || LGImageIsMonochrome(image) || iconSized)) {
             // A symbol or a monochrome glyph keeps its shape as a template and
-            // picks up the tint colour. A colour image is left untouched.
+            // picks up the tint colour. Small images selected from the slider
+            // subtree are also glyph candidates in older Control Center builds.
             glyph.image = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
             templateReady = YES;
         }
