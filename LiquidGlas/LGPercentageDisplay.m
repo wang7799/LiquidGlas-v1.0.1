@@ -1,5 +1,5 @@
 //
-//  LGPercentageDisplay.m  (v1.2.7)
+//  LGPercentageDisplay.m  (v1.2.8)
 //  LiquidGlas - Control Center volume / brightness percentage + coloured icons
 //
 //  Shape (the full reasoning is in NOTES.md):
@@ -109,7 +109,7 @@ static const NSTimeInterval kLGDiscoveryInterval = 2.0;
 static const double kLGConfigThrottle = 0.5;
 static const NSUInteger kLGScanBudget = 1500;
 static const NSInteger kLGMaxAncestorLevels = 6;
-static const NSInteger kLGMaxGlyphDepth = 5;
+static const NSInteger kLGMaxGlyphDepth = 8;
 
 // The public value and the private value may disagree while one of them is
 // still catching up. Inside this window they are treated as equal.
@@ -474,7 +474,7 @@ static void LGCollectImageViews(UIView *view, NSInteger depth,
             UIImageView *imageView = (UIImageView *)sub;
             if (imageView.image) [out addObject:imageView];
         }
-        if (depth > 0 && !trackOrFill) LGCollectImageViews(sub, depth - 1, out);
+        if (depth > 0) LGCollectImageViews(sub, depth - 1, out);
     }
 }
 
