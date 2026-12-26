@@ -1,5 +1,5 @@
 //
-//  LGPercentageDisplay.m  (v1.2.2)
+//  LGPercentageDisplay.m  (v1.2.7)
 //  LiquidGlas - Control Center volume / brightness percentage + coloured icons
 //
 //  Shape (the full reasoning is in NOTES.md):
@@ -109,7 +109,7 @@ static const NSTimeInterval kLGDiscoveryInterval = 2.0;
 static const double kLGConfigThrottle = 0.5;
 static const NSUInteger kLGScanBudget = 1500;
 static const NSInteger kLGMaxAncestorLevels = 6;
-static const NSInteger kLGMaxGlyphDepth = 3;
+static const NSInteger kLGMaxGlyphDepth = 5;
 
 // The public value and the private value may disagree while one of them is
 // still catching up. Inside this window they are treated as equal.
@@ -138,13 +138,17 @@ static char kLGVolumeHUDMaterialKey;
 
 static BOOL LGLayoutHookInstalled = NO;
 static BOOL LGSetValueHookInstalled = NO;
+static BOOL LGControlValueHookInstalled = NO;
 static IMP LGOrigLayoutSubviews = NULL;
 static IMP LGOrigSetValueFloat = NULL;
 static IMP LGOrigSetValueDouble = NULL;
+static IMP LGOrigControlSendActions = NULL;
 
 static void LGSliderLayoutSubviews(id self, SEL _cmd);
 static void LGSliderSetValueFloat(id self, SEL _cmd, float value);
 static void LGSliderSetValueDouble(id self, SEL _cmd, double value);
+static void LGControlSendActionsForControlEvents(id self, SEL _cmd,
+                                                 UIControlEvents events);
 static void LGPreferencesDidChange(CFNotificationCenterRef center, void *observer,
                                    CFStringRef name, const void *object, CFDictionaryRef info);
 
@@ -464,13 +468,13 @@ static BOOL LGIsTrackOrFillView(UIView *view) {
 static void LGCollectImageViews(UIView *view, NSInteger depth,
                                 NSMutableArray<UIImageView *> *out) {
     for (UIView *sub in view.subviews) {
-        if (LGIsPlainFillView(sub)) continue;
-        if (LGIsTrackOrFillView(sub)) continue;
-        if ([sub isKindOfClass:[UIImageView class]]) {
+        BOOL trackOrFill = LGIsTrackOrFillView(sub);
+        if (!trackOrFill && !LGIsPlainFillView(sub) &&
+            [sub isKindOfClass:[UIImageView class]]) {
             UIImageView *imageView = (UIImageView *)sub;
             if (imageView.image) [out addObject:imageView];
         }
-        if (depth > 0) LGCollectImageViews(sub, depth - 1, out);
+        if (depth > 0 && !trackOrFill) LGCollectImageViews(sub, depth - 1, out);
     }
 }
 
@@ -661,10 +665,8 @@ typedef NS_ENUM(NSUInteger, LGScaleHint) {
 @property (nonatomic, copy) NSString *workingKey;
 // Set once the KVC search has run, so it is not repeated.
 @property (nonatomic, assign) BOOL keySearchDone;
-// The scale the slider's own range states, and whether it has been read.
-@property (nonatomic, assign) LGScaleHint scaleHint;
-@property (nonatomic, assign) BOOL scaleHintResolved;
-
+@property (nonatomic, assign) BOOL maximumValueSearchDone;
+@property (nonatomic, assign) BOOL hasMaximumValue;
 @end
 
 @implementation LGSliderTraits
@@ -699,26 +701,28 @@ static LGSliderTraits *LGSliderTraitsForClass(Class sliderClass) {
     return traits;
 }
 
-// The scale of a slider, read from its own range when it exposes one.
-//
-// The range is read once per class: a key that does not exist raises
-// NSUndefinedKeyException, and that is far too expensive to repeat on every
-// slider callback.
+// The scale belongs to a slider instance, not its class: brightness and volume
+// views may share a class while exposing different ranges.
 static LGScaleHint LGScaleHintForSlider(UIView *slider) {
+    if (!slider) return LGScaleHintUnknown;
     LGSliderTraits *traits = LGSliderTraitsForClass([slider class]);
-    if (!traits) return LGScaleHintUnknown;
-    if (traits.scaleHintResolved) return traits.scaleHint;
-    traits.scaleHintResolved = YES;
+    if (!traits || (traits.maximumValueSearchDone && !traits.hasMaximumValue)) {
+        return LGScaleHintUnknown;
+    }
     @try {
         id maximum = [slider valueForKey:@"maximumValue"];
         if ([maximum isKindOfClass:[NSNumber class]]) {
+            traits.maximumValueSearchDone = YES;
+            traits.hasMaximumValue = YES;
             double value = [maximum doubleValue];
-            if (fabs(value - 1.0) <= 0.001) traits.scaleHint = LGScaleHintUnit;
-            else if (fabs(value - 100.0) <= 0.001) traits.scaleHint = LGScaleHintPercent;
+            if (fabs(value - 1.0) <= 0.001) return LGScaleHintUnit;
+            if (fabs(value - 100.0) <= 0.001) return LGScaleHintPercent;
         }
     } @catch (__unused NSException *exception) {
+        traits.maximumValueSearchDone = YES;
+        traits.hasMaximumValue = NO;
     }
-    return traits.scaleHint;
+    return LGScaleHintUnknown;
 }
 
 // A private reading of the slider value.
@@ -790,11 +794,10 @@ static LGPrivateReading LGReadPrivateSlider(UIView *slider) {
 static CGFloat LGNormalizeSliderEventValue(UIView *slider, double value) {
     if (!isfinite(value) || value < 0.0 || value > 100.0) return -1.0;
     LGScaleHint hint = LGScaleHintForSlider(slider);
-    if (hint == LGScaleHintUnknown) {
-        hint = value > 1.0 ? LGScaleHintPercent : LGScaleHintUnit;
-    }
-    if (hint == LGScaleHintUnit) return value <= 1.0 ? (CGFloat)value : -1.0;
-    return (CGFloat)(value / 100.0);
+    if (hint == LGScaleHintUnit && value <= 1.0) return (CGFloat)value;
+    if (hint == LGScaleHintPercent || value > 1.0) return (CGFloat)(value / 100.0);
+    if (hint == LGScaleHintUnknown) return (CGFloat)value;
+    return -1.0;
 }
 
 static NSInteger LGPercentFromNormalizedValue(CGFloat value) {
@@ -1073,7 +1076,23 @@ static char LGFirstArgumentType(const char *encoding) {
 #pragma mark Slider hooks
 
 - (void)installSliderHooksIfNeeded {
-    if (LGLayoutHookInstalled && LGSetValueHookInstalled) return;
+    if (!LGControlValueHookInstalled) {
+        Method sendActions = class_getInstanceMethod([UIControl class],
+                                                      @selector(sendActionsForControlEvents:));
+        if (sendActions) {
+            IMP original = method_getImplementation(sendActions);
+            if (original != (IMP)LGControlSendActionsForControlEvents) {
+                LGOrigControlSendActions = original;
+                class_replaceMethod([UIControl class],
+                                    @selector(sendActionsForControlEvents:),
+                                    (IMP)LGControlSendActionsForControlEvents,
+                                    method_getTypeEncoding(sendActions));
+            }
+            LGControlValueHookInstalled = YES;
+        }
+    }
+    if (LGLayoutHookInstalled && LGSetValueHookInstalled &&
+        LGControlValueHookInstalled) return;
     Class sliderClass = NSClassFromString(@"CCUIContinuousSliderView");
     if (!sliderClass) return;
     @try {
@@ -1112,8 +1131,9 @@ static char LGFirstArgumentType(const char *encoding) {
                 LGSetValueHookInstalled = YES;
             }
         }
-        LGLog(@"slider hooks: layout=%d setValue=%d",
-              (int)LGLayoutHookInstalled, (int)LGSetValueHookInstalled);
+        LGLog(@"slider hooks: layout=%d setValue=%d controlValue=%d",
+              (int)LGLayoutHookInstalled, (int)LGSetValueHookInstalled,
+              (int)LGControlValueHookInstalled);
     } @catch (__unused NSException *exception) {
         LGLog(@"slider hooks failed: %@", exception);
     }
@@ -2111,6 +2131,40 @@ static void LGSliderSetValueDouble(id self, SEL _cmd, double value) {
     @try {
         [[LGPercentageController sharedController] handleSliderEvent:(UIView *)self
                                                             rawValue:value];
+    } @catch (__unused NSException *exception) {
+    }
+}
+
+static void LGControlSendActionsForControlEvents(id self, SEL _cmd,
+                                                 UIControlEvents events) {
+    if (LGOrigControlSendActions) {
+        ((void (*)(id, SEL, UIControlEvents))LGOrigControlSendActions)(self, _cmd, events);
+    }
+    if ((events & UIControlEventValueChanged) == 0 || ![self isKindOfClass:[UIView class]]) {
+        return;
+    }
+    @try {
+        UIView *control = (UIView *)self;
+        UIView *slider = nil;
+        Class continuousSliderClass = NSClassFromString(@"CCUIContinuousSliderView");
+        for (UIView *node = control; node; node = node.superview) {
+            if (continuousSliderClass && [node isKindOfClass:continuousSliderClass]) {
+                slider = node;
+                break;
+            }
+        }
+        if (!slider) {
+            for (UIView *node = control; node; node = node.superview) {
+                const char *name = class_getName([node class]);
+                if (name && strcasestr(name, "slider") != NULL) {
+                    slider = node;
+                    break;
+                }
+            }
+        }
+        if (slider) {
+            [[LGPercentageController sharedController] handleSliderEvent:slider];
+        }
     } @catch (__unused NSException *exception) {
     }
 }
